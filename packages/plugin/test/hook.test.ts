@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { execFileSync } from 'node:child_process';
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -342,7 +342,7 @@ describe('sessions this hook does not govern', () => {
     const specId = specAt('REQ_DRAFTING');
     pinSpec(specId);
 
-    for (const tool of ['Read', 'Bash', 'Grep', 'Glob']) {
+    for (const tool of ['Read', 'Grep', 'Glob', 'WebFetch']) {
       const outcome = runHook({ ...editPayload(dir), tool_name: tool });
       expect(outcome.status, tool).toBe(0);
     }
@@ -435,6 +435,92 @@ describe('edits after release require a claimed task', () => {
     const outcome = runHook(editPayload(dir), { SDD_SPEC_ID: specId });
     expect(outcome.status).toBe(2);
     expect(outcome.reason).toContain('no task is in progress');
+  });
+});
+
+describe('Bash is not a side door', () => {
+  const bashPayload = (cwd: string, command: unknown) => ({
+    ...editPayload(cwd, 'Bash'),
+    tool_input: { command, description: 'test' },
+  });
+
+  it.each([
+    'sed -i "s/a/b/" src/thing.ts',
+    'echo "export const x = 1" > src/thing.ts',
+    'cat >> src/thing.ts <<EOF\nx\nEOF',
+    'rm src/thing.ts',
+    'git checkout -- .',
+    'printf x | tee src/thing.ts',
+  ])('denies a writing command before approval: %s', (command) => {
+    const specId = specAt('DESIGN_AWAITING_APPROVAL');
+    pinSpec(specId);
+
+    const outcome = runHook(bashPayload(dir, command));
+    expect(outcome.status).toBe(2);
+    expect(outcome.decision).toBe('deny');
+    expect(outcome.reason).toContain('This Bash command writes files');
+    expect(outcome.reason).toContain('DESIGN_AWAITING_APPROVAL');
+  });
+
+  it.each([
+    'ls -la src',
+    'grep -rn "TODO" src',
+    'npm test 2>&1 | tail -20',
+    'git status',
+    'git diff',
+  ])('allows a read-only command before approval: %s', (command) => {
+    const specId = specAt('DESIGN_AWAITING_APPROVAL');
+    pinSpec(specId);
+
+    // An agent that cannot read the code before approval cannot help shape the design.
+    const outcome = runHook(bashPayload(dir, command));
+    expect(outcome.status).toBe(0);
+    expect(outcome.stdout.trim()).toBe('');
+  });
+
+  it('denies a writing command when the spec is released but no task is claimed', () => {
+    const specId = specAt('READY_FOR_IMPLEMENTATION');
+    pinSpec(specId);
+
+    const outcome = runHook(bashPayload(dir, 'sed -i "s/a/b/" src/thing.ts'));
+    expect(outcome.status).toBe(2);
+    expect(outcome.reason).toContain('no task is in progress');
+    expect(outcome.reason).toContain('sed -i');
+  });
+
+  it('allows a writing command once a task is claimed, like Edit', () => {
+    const specId = specAt('READY_FOR_IMPLEMENTATION');
+    pinSpec(specId);
+    const spec = getSpec(db, specId);
+    if (spec === undefined) throw new Error('spec vanished');
+    startTask(db, { specId, taskKey: 'TASK-001', actor: AGENT, expectedVersion: spec.version });
+
+    const outcome = runHook(bashPayload(dir, 'sed -i "s/a/b/" src/thing.ts'));
+    expect(outcome.status).toBe(0);
+  });
+
+  it('allows Bash freely when no spec is pinned', () => {
+    const outcome = runHook(bashPayload(dir, 'rm -rf build'));
+    expect(outcome.status).toBe(0);
+  });
+
+  it('fails closed when the command cannot be read', () => {
+    const specId = specAt('DESIGN_DRAFTING');
+    pinSpec(specId);
+
+    const outcome = runHook(bashPayload(dir, 42));
+    expect(outcome.status).toBe(2);
+    expect(outcome.reason).toContain('could not read the Bash command');
+  });
+
+  it('is in the plugin matcher, so Claude Code actually calls the hook for Bash', () => {
+    const manifest = JSON.parse(
+      readFileSync(join(dirname(HOOK), '..', 'hooks', 'hooks.json'), 'utf8'),
+    ) as { hooks: { PreToolUse: { matcher: string }[] } };
+    const matcher = manifest.hooks.PreToolUse[0]?.matcher ?? '';
+    expect(matcher.split('|').sort()).toEqual(
+      ['Bash', 'Edit', 'MultiEdit', 'NotebookEdit', 'Write'].sort(),
+    );
   });
 });
 

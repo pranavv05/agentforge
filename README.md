@@ -160,9 +160,10 @@ code, not on message text, and every error response includes a correlation id.
   and approvals, and refuse `DELETE` while the parent spec exists. Direct SQL hits the same
   triggers.
 - **Edit gate in Claude Code.** The plugin's `PreToolUse` hook governs sessions pinned to a
-  spec (via `SDD_SPEC_ID` or `.sdd/current-spec`). It refuses Edit, Write, NotebookEdit and
-  MultiEdit unless the spec is in `READY_FOR_IMPLEMENTATION` or `IMPLEMENTING` **and** a
-  task is claimed. It reads SQLite directly, answers in milliseconds, and fails closed on
+  spec (via `SDD_SPEC_ID` or `.sdd/current-spec`). It refuses Edit, Write, NotebookEdit,
+  MultiEdit and file-writing Bash commands (redirection, `sed -i`, `rm`, `git checkout` and
+  the like) unless the spec is in `READY_FOR_IMPLEMENTATION` or `IMPLEMENTING` **and** a
+  task is claimed. Read-only Bash stays allowed. It reads SQLite directly, answers in milliseconds, and fails closed on
   any internal error. It is tested as a real subprocess in all eight pre-release states.
 
 ### 2. Evidence-checked brownfield specs
