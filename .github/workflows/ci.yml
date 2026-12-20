@@ -77,6 +77,12 @@ jobs:
       - name: Test with coverage
         run: npm run test:cov
 
+      # The implementation phase end to end, as a user and an agent would run it: the
+      # real connect CLI, the MCP server started from .mcp.json with nothing exported, the
+      # hook as the settings declare it, and the gate refusing a lazy test and a deleted one.
+      - name: End to end, implementation phase
+        run: npm run e2e:implement
+
       - name: Build
         run: npm run build
 

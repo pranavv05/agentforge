@@ -269,41 +269,40 @@ site. A test fails the build if a route is undocumented or a documented route is
 
 ## Connecting Claude Code
 
-The MCP server and the edit hook ship as one Claude Code plugin at `packages/plugin`.
-`--plugin-dir` loads both; nothing is registered by hand.
+Once per repository, from the AgentForge checkout:
 
-1. **Release a spec.** In the workspace approve requirements, design, then tasks. Approving
-   tasks moves the spec to `READY_FOR_IMPLEMENTATION`, the state that permits edits.
-2. **Pin the target repository to the spec.** In the repo where Claude Code will write code:
+```bash
+npm run connect -- /absolute/path/to/your/repo --spec <spec-id> [--test "npm test"]
+```
 
-   ```bash
-   mkdir -p .sdd && echo "<spec-id>" > .sdd/current-spec
-   ```
+That is the whole setup. Afterwards, `claude` in that repository starts the
+`agentforge-sdd` MCP server and the edit hook by itself: no `export SDD_DB_PATH`, no
+`--plugin-dir`, no command to remember. It writes, merged with whatever is already there:
 
-   Setting `SDD_SPEC_ID` in the environment works too.
+- `.sdd/config.json`: the absolute database path and optional test command, read by the
+  server and the hook when the environment does not set them;
+- `.sdd/current-spec`: the spec pin;
+- `.mcp.json`: the server entry (left alone if the file is tracked; the output then gives
+  the one `claude mcp add --scope local` line to run instead);
+- `.claude/settings.local.json`: the `PreToolUse` hook, and the server marked approved;
+- `.claude/skills/sdd-implement/`: the implementation loop.
 
-3. **Start Claude Code with the plugin**, from that repository, using an absolute database
-   path because the session runs somewhere else:
+All of them go into the repository's own `.git/info/exclude`, so nothing is committed and
+the test gate's clean-tree check is unaffected. `npm run connect -- <repo> --remove`
+takes it all back out. To pin another spec later, re-run with `--spec`.
 
-   ```bash
-   export SDD_DB_PATH=/absolute/path/to/agentforge/data/agentforge.db
-   claude --plugin-dir /absolute/path/to/agentforge/packages/plugin
-   ```
+Then tell Claude Code what to do:
 
-   On Windows `cmd`: `set SDD_DB_PATH=D:\path\to\agentforge\data\agentforge.db`. The plugin
-   manifest deliberately sets no environment variables.
+> Call get_approved_spec, then next_task, then start_task, implement that one task with a
+> test for each acceptance criterion, commit it, then complete_task with evidence, the
+> commit hash and the test for each criterion.
 
-4. **Tell it what to do:**
-
-   > Call get_approved_spec, then next_task, then start_task, implement that one task with a
-   > test for each acceptance criterion, commit it, then complete_task with evidence, the
-   > commit hash and the test for each criterion.
-
-   Set `SDD_TEST_COMMAND` to the repository's test command (default `npm test`). The test
-   gate runs it at that commit and refuses the completion if it fails.
+The older route still works: `claude --plugin-dir packages/plugin` with `SDD_DB_PATH`
+exported. `npm run e2e:implement` runs the whole flow against a throwaway repository with
+no API key, and CI runs it on every push.
 
 Interactively, Claude Code asks you once to approve the `agentforge-sdd` tools. In `-p`
-mode add `--allowedTools "mcp__plugin_agentforge-sdd_agentforge-sdd__*" Write Read Edit`,
+mode add `--allowedTools "mcp__agentforge-sdd__*" Write Read Edit`,
 since it cannot prompt.
 
 **MCP tools:** `get_approved_spec`, `get_acceptance_criteria`, `next_task`, `start_task`,

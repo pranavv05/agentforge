@@ -32,7 +32,9 @@
     "eval": "tsx scripts/eval.ts",
     "sdd:smoke:implement": "tsx scripts/smoke-implement.ts",
     "sdd:smoke:tasks": "tsx scripts/smoke-tasks.ts",
-    "eval:agentic": "tsx scripts/eval-agentic.ts"
+    "eval:agentic": "tsx scripts/eval-agentic.ts",
+    "connect": "tsx scripts/connect.ts",
+    "e2e:implement": "tsx scripts/e2e-implement.ts"
   },
   "devDependencies": {
     "@eslint/js": "^9.39.5",

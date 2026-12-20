@@ -6,8 +6,15 @@
  */
 import { StdioServerTransport } from '@modelcontextprotocol/sdk/server/stdio.js';
 import { createSddServer } from '@agentforge/mcp-server';
+import { applySessionConfig } from './session-config.ts';
 
 async function main(): Promise<void> {
+  // A repository set up with `npm run connect` carries its database path and test command
+  // in .sdd/config.json, so a session needs no exports. The environment still wins.
+  const applied = applySessionConfig(process.cwd());
+  if (applied.length > 0) {
+    process.stderr.write(`agentforge-sdd: settings from .sdd/config.json: ${applied.join(', ')}\n`);
+  }
   const server = createSddServer();
   await server.connect(new StdioServerTransport());
   process.stderr.write('agentforge-sdd MCP server connected over stdio\n');
