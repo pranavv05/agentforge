@@ -12,7 +12,7 @@ import {
   ensurePackInstalled,
   installedPackVersion,
 } from '@agentforge/compliance';
-import { getHeadArtifact, requireSpecById } from '@agentforge/orchestrator';
+import { getHeadArtifact, requireSpecById, testRefsForSpec } from '@agentforge/orchestrator';
 import type { z } from 'zod';
 import { handle } from '@/lib/handler';
 
@@ -25,7 +25,9 @@ import { handle } from '@/lib/handler';
  * divergence between them is itself informative.
  *
  * The value is in the gaps: a rule that stops at a requirement has been written down and
- * not built, which is exactly what `coverage_rate` measures.
+ * not built, which is exactly what `coverage_rate` measures. The last column, `test_ref`,
+ * is filled only from test-gate runs that passed, so `traced_to_test` counts tests the
+ * orchestrator saw pass, not tests an agent mentioned.
  */
 export function GET(
   request: Request,
@@ -93,6 +95,10 @@ export function GET(
         design,
         tasks,
         violations,
+        // Only criteria whose named test passed the test gate, each with the commit it
+        // passed at. Before the gate existed nothing supplied this, and the trace stopped
+        // at tasks.
+        testRefs: testRefsForSpec(db, id),
       }),
     });
   });

@@ -15,12 +15,23 @@ three things none of them claim:
 
    Scope of the hook, stated precisely because the claim is only worth what it can
    back: it governs sessions pinned to a spec (via `SDD_SPEC_ID` or
-   `.sdd/current-spec`), refuses Edit/Write/NotebookEdit/MultiEdit outside
+   `.sdd/current-spec`), refuses Edit/Write/NotebookEdit/MultiEdit, and Bash commands that write files, outside
    `READY_FOR_IMPLEMENTATION`/`IMPLEMENTING` *and* when no task is claimed, and fails
-   closed on any internal error. The threat model is a capable model drifting off-spec,
-   not an adversary with shell access. Whether a `PreToolUse` hook still applies under
+   closed on any internal error. Read-only Bash (`ls`, `grep`, running tests) is always
+   allowed. Whether a Bash command writes is a text heuristic (`plugin/src/bash-writes.ts`:
+   redirection, `sed -i`, `rm`/`mv`/`cp`/`tee`, mutating git subcommands, interpreter
+   one-liners calling a write API); it does not see what a script file does when run. The
+   threat model is a capable model drifting off-spec, not an adversary with shell access. Whether a `PreToolUse` hook still applies under
    `bypassPermissions` is **not confirmed** — do not claim it does without testing it in
    a live session.
+   **Completion is gated on tests, not on the agent's word.** `complete_task` requires
+   the commit holding the change and one test reference per acceptance criterion the task
+   verifies. The orchestrator checks the commit is `HEAD` on a clean tree and that each
+   named test file exists in it, runs `SDD_TEST_COMMAND` (default `npm test`), records the
+   run in the append-only `task_test_runs` table (migration 0006), and refuses on a
+   failure. Only passing runs feed the trace matrix's `test_ref`. Limit, stated plainly:
+   it proves the suite passed at that commit, not that the named test exercises its
+   criterion; that needs a fail-before/pass-after check, which is not built yet.
 2. **Evidence-checked brownfield specs.** Every claim an agent makes about existing code
    carries a `file:line` reference that deterministic code verifies. Claims that fail are
    flagged before they reach a document, and the *unverified-claim rate* is reported as a

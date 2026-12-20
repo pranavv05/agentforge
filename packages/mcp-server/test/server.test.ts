@@ -14,7 +14,11 @@ import {
   syncTasks,
   transition,
   writeArtifact,
+  listTestRuns,
   type Actor,
+  type GateRequest,
+  type GateRun,
+  type TestGate,
 } from '@agentforge/orchestrator';
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js';
@@ -232,9 +236,28 @@ function specAt(target: SpecState): string {
 }
 
 /** Connects a client to a server scoped to one spec. */
+/** The gate each connection uses. Swapped per test to make the suite pass or fail. */
+let gatePasses = true;
+const gateRequests: GateRequest[] = [];
+const GATE_COMMIT = 'b'.repeat(40);
+
+const stubGate: TestGate = {
+  verify(request: GateRequest): GateRun {
+    gateRequests.push(request);
+    return {
+      commit: GATE_COMMIT,
+      command: 'npm test',
+      exitCode: gatePasses ? 0 : 1,
+      passed: gatePasses,
+      outputTail: gatePasses ? 'Tests 6 passed' : 'FAIL src/billing/gst.test.ts > AC-001',
+      durationMs: 12,
+    };
+  },
+};
+
 async function connect(specId: string): Promise<Client> {
   const [clientTransport, serverTransport] = InMemoryTransport.createLinkedPair();
-  const server = createSddServer({ db, specId });
+  const server = createSddServer({ db, specId, gate: stubGate });
   await server.connect(serverTransport);
 
   const c = new Client({ name: 'test-client', version: '0.0.0' });
@@ -439,24 +462,107 @@ describe('complete_task', () => {
     'Added validateGstFields in src/billing/gst.ts; six unit tests in gst.test.ts cover ' +
     'each mandatory field and AC-001 passes.';
 
+  /** What a well-behaved agent sends for each task: the commit, and a test per criterion. */
+  const proof = (key: string) => ({
+    commit: GATE_COMMIT,
+    tests: [
+      {
+        criterion_id: key === 'TASK-001' ? 'AC-001' : 'AC-002',
+        test_ref: 'src/billing/gst.test.ts > covers the criterion',
+      },
+    ],
+  });
+
+  beforeEach(() => {
+    gatePasses = true;
+    gateRequests.length = 0;
+  });
+
   it('records completion with evidence and unblocks the next task', async () => {
     const specId = specAt('READY_FOR_IMPLEMENTATION');
     client = await connect(specId);
     await call('start_task', { task_key: 'TASK-001' });
 
-    const { json } = await call('complete_task', { task_key: 'TASK-001', evidence: EVIDENCE });
+    const { json } = await call('complete_task', {
+      task_key: 'TASK-001',
+      evidence: EVIDENCE,
+      ...proof('TASK-001'),
+    });
     const body = json as Record<string, unknown>;
 
     expect(body['remaining']).toBe(1);
     expect(body['spec_completed']).toBe(false);
+    expect(body['test_gate']).toMatchObject({ passed: true, commit: GATE_COMMIT });
 
     const stored = listTasks(db, specId).find((t) => t.task_key === 'TASK-001');
     expect(stored?.status).toBe('completed');
     expect(stored?.completion_evidence).toBe(EVIDENCE);
 
+    // The agent's arguments reach the gate as given.
+    expect(gateRequests).toEqual([
+      {
+        commit: GATE_COMMIT,
+        tests: [
+          { criterionId: 'AC-001', testRef: 'src/billing/gst.test.ts > covers the criterion' },
+        ],
+      },
+    ]);
+
     // TASK-002 is now available.
     const next = (await call('next_task')).json as Record<string, unknown>;
     expect((next['task'] as Record<string, unknown>)['task_key']).toBe('TASK-002');
+  });
+
+  it('refuses a completion whose tests fail, and shows the agent why', async () => {
+    const specId = specAt('READY_FOR_IMPLEMENTATION');
+    client = await connect(specId);
+    await call('start_task', { task_key: 'TASK-001' });
+    gatePasses = false;
+
+    const { isError, text } = await call('complete_task', {
+      task_key: 'TASK-001',
+      evidence: EVIDENCE,
+      ...proof('TASK-001'),
+    });
+
+    // The agent's word is not enough: the failing output comes back so it can fix it.
+    expect(isError).toBe(true);
+    expect(text).toContain('PRECONDITION_FAILED');
+    expect(text).toContain('FAIL src/billing/gst.test.ts > AC-001');
+    expect(listTasks(db, specId).find((t) => t.task_key === 'TASK-001')?.status).toBe(
+      'in_progress',
+    );
+    expect(listTestRuns(db, specId).map((r) => r.passed)).toEqual([false]);
+  });
+
+  it('refuses a completion that names no test for a criterion the task verifies', async () => {
+    client = await connect(specAt('READY_FOR_IMPLEMENTATION'));
+    await call('start_task', { task_key: 'TASK-001' });
+
+    const { isError, text } = await call('complete_task', {
+      task_key: 'TASK-001',
+      evidence: EVIDENCE,
+      commit: GATE_COMMIT,
+      tests: [],
+    });
+    expect(isError).toBe(true);
+    expect(text).toContain('no test was named for AC-001');
+    expect(gateRequests).toHaveLength(0);
+  });
+
+  it('rejects a commit that is not a hash at the schema boundary', async () => {
+    client = await connect(specAt('READY_FOR_IMPLEMENTATION'));
+    await call('start_task', { task_key: 'TASK-001' });
+
+    const { isError, text } = await call('complete_task', {
+      task_key: 'TASK-001',
+      evidence: EVIDENCE,
+      commit: 'HEAD',
+      tests: proof('TASK-001').tests,
+    });
+    expect(isError).toBe(true);
+    expect(text).toContain('commit');
+    expect(gateRequests).toHaveLength(0);
   });
 
   it('refuses to complete a task that was never started', async () => {
@@ -465,6 +571,7 @@ describe('complete_task', () => {
     const { isError, text } = await call('complete_task', {
       task_key: 'TASK-001',
       evidence: EVIDENCE,
+      ...proof('TASK-001'),
     });
     expect(isError).toBe(true);
     // Refused on the spec state first: nothing was ever claimed, so the spec never left
@@ -481,6 +588,7 @@ describe('complete_task', () => {
     const { isError, text } = await call('complete_task', {
       task_key: 'TASK-001',
       evidence: 'done',
+      ...proof('TASK-001'),
     });
     expect(isError).toBe(true);
     expect(text).toContain('evidence');
@@ -492,7 +600,11 @@ describe('complete_task', () => {
 
     for (const key of ['TASK-001', 'TASK-002']) {
       await call('start_task', { task_key: key });
-      const { json } = await call('complete_task', { task_key: key, evidence: EVIDENCE });
+      const { json } = await call('complete_task', {
+        task_key: key,
+        evidence: EVIDENCE,
+        ...proof(key),
+      });
       if (key === 'TASK-002') {
         expect((json as Record<string, unknown>)['spec_completed']).toBe(true);
       }

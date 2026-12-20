@@ -10,6 +10,8 @@ import { type Db, schema } from '@agentforge/db';
 import { and, eq } from 'drizzle-orm';
 import { newCorrelationId } from './logger.ts';
 import { listTasks } from './tasks.ts';
+import type { TestGate, TestRef } from './test-gate.ts';
+import { recordTestRunInTx, type TestRunView } from './test-runs.ts';
 import { requireSpec, transitionInTx } from './transition.ts';
 import type { Actor, Tx } from './types.ts';
 
@@ -149,6 +151,15 @@ export interface CompleteTaskInput {
   readonly actor: Actor;
   readonly expectedVersion: number;
   readonly correlationId?: string;
+  /** The commit the agent says holds the work. The gate checks it is HEAD. */
+  readonly commit: string;
+  /**
+   * One entry per acceptance criterion the task verifies, naming the test that covers it.
+   * Must cover exactly the task's `verifies` list: no criterion left out, none invented.
+   */
+  readonly tests: readonly TestRef[];
+  /** Runs the repository's tests. Injected; see `createGitTestGate`. */
+  readonly gate: TestGate;
 }
 
 export interface CompleteTaskResult {
@@ -156,19 +167,67 @@ export interface CompleteTaskResult {
   /** True when this was the last outstanding task and the spec moved to DONE. */
   readonly specCompleted: boolean;
   readonly remaining: number;
+  /** The gate run that allowed the completion; null when this call was a replay. */
+  readonly testRun: TestRunView | null;
 }
 
 /**
- * Records a task as complete, with evidence.
+ * Checks the agent's criterion-to-test mapping against what the task promised.
  *
- * Evidence is mandatory here and at the database level: a completed task with no account
- * of what changed is not a record of work, it is an assertion. The demo inspects exactly
- * this field.
+ * Exact coverage, not "at least one": a task that verifies AC-001 and AC-002 and names a
+ * test only for AC-001 has not shown that AC-002 holds, and a test named for a criterion
+ * the task does not verify is either a typo or an attempt to pad the trace.
+ */
+function assertCoverage(task: TaskRowView, tests: readonly TestRef[]): void {
+  const named = tests.map((t) => t.criterionId);
+  const duplicated = named.filter((id, i) => named.indexOf(id) !== i);
+  if (duplicated.length > 0) {
+    throw new ValidationError(
+      `each acceptance criterion takes one test reference; repeated: ${[...new Set(duplicated)].join(', ')}`,
+      { task_key: task.task_key, duplicated },
+    );
+  }
+
+  const unknown = named.filter((id) => !task.verifies.includes(id));
+  if (unknown.length > 0) {
+    throw new ValidationError(
+      `task ${task.task_key} does not verify ${unknown.join(', ')}; it verifies ${
+        task.verifies.length > 0 ? task.verifies.join(', ') : 'no criteria'
+      }`,
+      { task_key: task.task_key, unknown, verifies: task.verifies },
+    );
+  }
+
+  const missing = task.verifies.filter((id) => !named.includes(id));
+  if (missing.length > 0) {
+    throw new ValidationError(
+      `task ${task.task_key} verifies ${task.verifies.join(', ')}, but no test was named for ${missing.join(', ')}`,
+      { task_key: task.task_key, missing },
+    );
+  }
+}
+
+/**
+ * Records a task as complete, with evidence, once the test gate passes.
+ *
+ * The agent's evidence is still mandatory, but it is no longer sufficient. Completion now
+ * requires three things the agent cannot assert into existence:
+ *
+ * 1. a test named for every acceptance criterion the task verifies, and only those;
+ * 2. a clean working tree whose HEAD is the commit the agent names; and
+ * 3. the repository's test command exiting 0 at that commit.
+ *
+ * Every gate run is recorded, pass or fail, in the append-only `task_test_runs` table. A
+ * failing run is recorded *and* the completion refused, so the history shows the attempt.
+ *
+ * The tests run outside any transaction: a suite can take minutes, and holding SQLite's
+ * write lock that long would stall every other writer. State is therefore checked twice,
+ * before the run and again inside the transaction that records it, so a task released or
+ * completed while the tests ran is not completed a second time.
  *
  * When the last task completes, the spec moves to DONE. That is safe to derive rather
- * than ask for: DONE is not an approval gate — those sit on requirements and design — so
- * computing it from the task rows keeps the recorded state honest without weakening any
- * gate.
+ * than ask for: DONE is not an approval gate, and it is now reached only through passing
+ * gate runs.
  */
 export function completeTask(db: Db, input: CompleteTaskInput): CompleteTaskResult {
   const correlationId = input.correlationId ?? newCorrelationId();
@@ -180,43 +239,81 @@ export function completeTask(db: Db, input: CompleteTaskInput): CompleteTaskResu
     });
   }
 
-  return db.transaction(
+  /** The checks both phases share: the spec is IMPLEMENTING and the task is claimed or done. */
+  const check = (tx: Tx): { task: TaskRowView; all: readonly TaskRowView[] } => {
+    const spec = requireSpec(tx, input.specId);
+
+    if (spec.status !== 'IMPLEMENTING') {
+      throw new TransitionError(
+        'PRECONDITION_FAILED',
+        `tasks may only be completed while the spec is IMPLEMENTING; it is in ${spec.status}`,
+        { spec_id: spec.id, actual_state: spec.status },
+      );
+    }
+
+    const all = tasksInTx(tx, input.specId);
+    const task = all.find((t) => t.task_key === input.taskKey);
+
+    if (task === undefined) {
+      throw new NotFoundError(`task ${input.taskKey} does not exist for this spec`, {
+        spec_id: input.specId,
+        task_key: input.taskKey,
+      });
+    }
+
+    if (task.status !== 'in_progress' && task.status !== 'completed') {
+      throw new TransitionError(
+        'PRECONDITION_FAILED',
+        `task ${input.taskKey} is ${task.status}; it must be started before it can be completed`,
+        { spec_id: input.specId, task_key: input.taskKey, status: task.status },
+      );
+    }
+
+    return { task, all };
+  };
+
+  const before = db.transaction((tx) => check(tx));
+
+  // Idempotent: a retried completion is not a second completion, and does not re-run the
+  // suite.
+  if (before.task.status === 'completed') {
+    return {
+      task: before.task,
+      specCompleted: false,
+      remaining: before.all.filter((t) => t.status !== 'completed').length,
+      testRun: null,
+    };
+  }
+
+  assertCoverage(before.task, input.tests);
+
+  // Throws on a request that cannot be checked (wrong commit, dirty tree, missing test
+  // file); returns a failed run when the tests ran and failed.
+  const run = input.gate.verify({ commit: input.commit, tests: input.tests });
+
+  const outcome = db.transaction(
     (tx): CompleteTaskResult => {
-      const spec = requireSpec(tx, input.specId);
-
-      if (spec.status !== 'IMPLEMENTING') {
-        throw new TransitionError(
-          'PRECONDITION_FAILED',
-          `tasks may only be completed while the spec is IMPLEMENTING; it is in ${spec.status}`,
-          { spec_id: spec.id, actual_state: spec.status },
-        );
-      }
-
-      const all = tasksInTx(tx, input.specId);
-      const task = all.find((t) => t.task_key === input.taskKey);
-
-      if (task === undefined) {
-        throw new NotFoundError(`task ${input.taskKey} does not exist for this spec`, {
-          spec_id: input.specId,
-          task_key: input.taskKey,
-        });
-      }
-
-      // Idempotent: a retried completion is not a second completion.
-      if (task.status === 'completed') {
-        return {
-          task,
-          specCompleted: false,
-          remaining: all.filter((t) => t.status !== 'completed').length,
-        };
-      }
-
+      const { task, all } = check(tx);
       if (task.status !== 'in_progress') {
         throw new TransitionError(
           'PRECONDITION_FAILED',
-          `task ${input.taskKey} is ${task.status}; it must be started before it can be completed`,
+          `task ${input.taskKey} changed to ${task.status} while its tests ran`,
           { spec_id: input.specId, task_key: input.taskKey, status: task.status },
         );
+      }
+
+      const testRun = recordTestRunInTx(tx, {
+        specId: input.specId,
+        taskKey: input.taskKey,
+        run,
+        tests: input.tests,
+        requestedBy: input.actor.id,
+        correlationId,
+      });
+
+      if (!run.passed) {
+        // Committed so the failed run stays on the record; the refusal is thrown below.
+        return { task, specCompleted: false, remaining: -1, testRun };
       }
 
       const completedAt = new Date().toISOString();
@@ -232,16 +329,17 @@ export function completeTask(db: Db, input: CompleteTaskInput): CompleteTaskResu
       let specCompleted = false;
       if (remaining === 0) {
         transitionInTx(tx, {
-          specId: spec.id,
+          specId: input.specId,
           from: 'IMPLEMENTING',
           to: 'DONE',
           actor: ORCHESTRATOR,
           expectedVersion: input.expectedVersion,
-          reason: 'Every task is complete.',
+          reason: 'Every task is complete, each on a passing test-gate run.',
           payload: {
             last_task: input.taskKey,
             task_count: all.length,
             requested_by: input.actor.id,
+            commit: run.commit,
           },
           correlationId,
         });
@@ -257,10 +355,32 @@ export function completeTask(db: Db, input: CompleteTaskInput): CompleteTaskResu
         },
         specCompleted,
         remaining,
+        testRun,
       };
     },
     { behavior: 'immediate' },
   );
+
+  if (outcome.testRun !== null && !outcome.testRun.passed) {
+    const exit =
+      outcome.testRun.exit_code === null
+        ? 'did not finish'
+        : `exited ${String(outcome.testRun.exit_code)}`;
+    throw new TransitionError(
+      'PRECONDITION_FAILED',
+      `the test gate refused ${input.taskKey}: \`${run.command}\` ${exit} at commit ` +
+        `${run.commit.slice(0, 12)}. The task stays in progress. Output (tail):\n${run.outputTail}`,
+      {
+        spec_id: input.specId,
+        task_key: input.taskKey,
+        commit: run.commit,
+        exit_code: run.exitCode,
+        test_run_id: outcome.testRun.id,
+      },
+    );
+  }
+
+  return outcome;
 }
 
 export interface BlockTaskInput {

@@ -112,6 +112,26 @@ export {
   type StartTaskInput,
 } from './task-lifecycle.ts';
 
+export {
+  DEFAULT_TEST_TIMEOUT_MS,
+  assertSafeTestPath,
+  createGitTestGate,
+  testFileOf,
+  type GateRequest,
+  type GateRun,
+  type GitTestGateOptions,
+  type TestGate,
+  type TestRef,
+} from './test-gate.ts';
+
+export {
+  listTestRuns,
+  recordTestRunInTx,
+  testRefsForSpec,
+  type RecordTestRunInput,
+  type TestRunView,
+} from './test-runs.ts';
+
 export { headArtifact, runGuards, type GuardContext } from './guards.ts';
 export { newId, type IdPrefix } from './ids.ts';
 export { logger, newCorrelationId, runLogger } from './logger.ts';

@@ -6,5 +6,5 @@
  * can approve an artifact, move a stage directly, or write to any table.
  */
 
-export { createSddServer, type ServerOptions } from './server.ts';
+export { createSddServer, defaultTestGate, type ServerOptions } from './server.ts';
 export { CURRENT_SPEC_FILE, requireSpecId, resolveSpecId } from './spec-context.ts';

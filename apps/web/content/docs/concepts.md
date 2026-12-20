@@ -63,13 +63,18 @@ each tool call: may this edit run right now?
 Its scope, stated precisely because the claim is only worth what it can back:
 
 - it governs sessions pinned to a spec, via `SDD_SPEC_ID` or a `.sdd/current-spec` file;
-- it refuses `Edit`, `Write`, `NotebookEdit` and `MultiEdit` outside
-  `READY_FOR_IMPLEMENTATION` and `IMPLEMENTING`, **and** when no task is claimed;
+- it refuses `Edit`, `Write`, `NotebookEdit` and `MultiEdit`, and `Bash` commands that
+  write files, outside `READY_FOR_IMPLEMENTATION` and `IMPLEMENTING`, **and** when no task
+  is claimed;
 - it fails closed on any internal error;
-- read-only tools are never touched.
+- read-only tools, and read-only `Bash` such as `ls`, `grep` or running the tests, are
+  never touched.
 
-The threat model is a capable model drifting off-spec, not an adversary with shell
-access — a hook cannot govern what it is not asked about, and `Bash` is not an edit tool.
+Whether a `Bash` command writes is decided by a heuristic over its text: redirection,
+in-place editors, `rm`, `mv`, `cp`, `tee`, git commands that rewrite the working tree, and
+inline scripts that call a file-writing API. It does not see what a script file does when
+it runs. The threat model is a capable model drifting off-spec, not an adversary with
+shell access.
 Whether a `PreToolUse` hook still applies under `bypassPermissions` is **not confirmed**,
 and is not claimed.
 
