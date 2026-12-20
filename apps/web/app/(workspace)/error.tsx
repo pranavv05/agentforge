@@ -43,7 +43,7 @@ export default function WorkspaceError({
               Try again
             </button>
             <Link className="btn" href="/workspace">
-              Back to the workspace
+              Back to the overview
             </Link>
           </div>
         </div>
