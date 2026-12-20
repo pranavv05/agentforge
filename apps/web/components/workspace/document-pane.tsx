@@ -5,6 +5,7 @@ import { Markdown } from '@/components/ui/markdown';
 import { Grounding } from '@/components/workspace/grounding';
 import { TaskProgress } from '@/components/workspace/task-progress';
 import { DecideControls } from '@/components/workspace/decide-controls';
+import { DocDiff, type DocDiffProps } from '@/components/workspace/doc-diff';
 
 /**
  * The document pane.
@@ -37,6 +38,7 @@ export function DocumentPane({
   specStatus,
   evidence,
   tasks,
+  diff,
 }: {
   specId: string;
   kind: ArtifactKind;
@@ -52,8 +54,15 @@ export function DocumentPane({
   evidence: readonly ContextEvidence[];
   /** Live task rows, for the tasks document only. */
   tasks: readonly TaskRow[];
+  /**
+   * The change from the previous version, when the reader asked for it (`&changes=1`).
+   * Null shows the document itself.
+   */
+  diff: DocDiffProps | null;
 }) {
   const headVersion = versions[versions.length - 1]?.version ?? version;
+  const base = `/workspace/${specId}?doc=${kind}&v=${String(version)}`;
+  const hasPrevious = versions.some((row) => row.version < version);
 
   return (
     <aside className="pane" aria-label={`${kind} document`}>
@@ -72,12 +81,37 @@ export function DocumentPane({
               <Link
                 className={`pane__ver${row.version === version ? ' is-on' : ''}`}
                 key={row.version}
-                href={`/workspace/${specId}?doc=${kind}&v=${String(row.version)}`}
+                // Stays in the changes view while moving between versions, except to the
+                // first, which has nothing before it to compare with.
+                href={`/workspace/${specId}?doc=${kind}&v=${String(row.version)}${
+                  diff !== null && row.version > (versions[0]?.version ?? 1) ? '&changes=1' : ''
+                }`}
                 aria-current={row.version === version ? 'page' : undefined}
               >
                 v{row.version}
               </Link>
             ))}
+          </nav>
+        )}
+
+        {/* Only once there is something to compare with. Links, not state: the view is
+            part of the address, so "look at what changed in v3" can be sent to someone. */}
+        {hasPrevious && (
+          <nav className="pane__views" aria-label="View">
+            <Link
+              className={`pane__view${diff === null ? ' is-on' : ''}`}
+              href={base}
+              aria-current={diff === null ? 'page' : undefined}
+            >
+              Document
+            </Link>
+            <Link
+              className={`pane__view${diff === null ? '' : ' is-on'}`}
+              href={`${base}&changes=1`}
+              aria-current={diff === null ? undefined : 'page'}
+            >
+              Changes
+            </Link>
           </nav>
         )}
 
@@ -97,9 +131,15 @@ export function DocumentPane({
         aria-label={`${kind} document text`}
         tabIndex={0}
       >
-        {kind === 'context' && <Grounding evidence={evidence} />}
-        {kind === 'tasks' && <TaskProgress specId={specId} tasks={tasks} />}
-        <Markdown source={contentMd} headingOffset={1} />
+        {diff === null ? (
+          <>
+            {kind === 'context' && <Grounding evidence={evidence} />}
+            {kind === 'tasks' && <TaskProgress specId={specId} tasks={tasks} />}
+            <Markdown source={contentMd} headingOffset={1} />
+          </>
+        ) : (
+          <DocDiff {...diff} />
+        )}
       </div>
 
       {atGate && isHead && (

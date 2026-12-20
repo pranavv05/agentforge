@@ -64,7 +64,7 @@ const TEXT_PAIRS: readonly (readonly [string, readonly string[]])[] = [
   ['--fg-3', ['--bg', '--bg-rail', '--bg-panel', '--bg-sunken', '--bg-hover', '--bg-active']],
   ['--fg-4', ['--bg', '--bg-rail', '--bg-panel', '--bg-sunken', '--bg-hover']],
   ['--accent-fg', ['--bg', '--bg-panel', '--bg-sunken', '--accent-wash']],
-  ['--on-accent', ['--accent']],
+  ['--on-accent', ['--accent', '--accent-hover']],
   ['--pass', ['--bg', '--bg-panel', '--bg-sunken', '--pass-wash']],
   ['--fail', ['--bg', '--bg-panel', '--fail-wash']],
   ['--warn', ['--bg', '--bg-panel', '--bg-rail', '--warn-wash']],

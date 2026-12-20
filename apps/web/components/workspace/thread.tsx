@@ -119,7 +119,10 @@ export function Thread({
 
         if (item.type === 'question') {
           return (
-            <li className="msg msg--agent" key={key}>
+            <li
+              className={`msg msg--agent msg--ask${item.answer === null ? ' is-open' : ''}`}
+              key={key}
+            >
               <span className="msg__node" aria-hidden="true" />
               <div className="msg__who">Requirement Agent</div>
               <div className="msg__body">
@@ -172,6 +175,16 @@ export function Thread({
 
                   <footer className="card__foot">
                     <code className="card__hash">{item.contentHash.slice(0, 12)}</code>
+                    {item.version > 1 && (
+                      // A second version exists because someone asked for changes, and the
+                      // first thing they want to know is whether it made them.
+                      <Link
+                        className="card__changes"
+                        href={`/workspace/${specId}?doc=${item.kind}&v=${String(item.version)}&changes=1`}
+                      >
+                        What changed
+                      </Link>
+                    )}
                     <Link
                       className="card__open"
                       href={`/workspace/${specId}?doc=${item.kind}&v=${String(item.version)}`}

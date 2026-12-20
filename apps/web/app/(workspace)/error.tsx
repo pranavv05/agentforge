@@ -25,6 +25,7 @@ export default function WorkspaceError({
     <main id="main" tabIndex={-1} className="stage">
       <div className="empty" role="alert">
         <div className="empty__inner">
+          <p className="empty__code">Display error · nothing was written</p>
           <h1 className="empty__title">This page failed to load</h1>
           <p className="empty__lede">
             Something went wrong while showing it. Nothing was changed by this — a page that fails

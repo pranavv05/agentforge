@@ -20,6 +20,7 @@ import {
   type ArtifactKind,
 } from '@agentforge/contract';
 import { buildThread } from '@/lib/thread';
+import { diffLines } from '@/lib/diff';
 import { Thread } from '@/components/workspace/thread';
 import { DocumentPane } from '@/components/workspace/document-pane';
 import { ThreadFooter } from '@/components/workspace/thread-footer';
@@ -58,10 +59,10 @@ export default async function ThreadPage({
   searchParams,
 }: {
   params: Promise<{ id: string }>;
-  searchParams: Promise<{ doc?: string; v?: string }>;
+  searchParams: Promise<{ doc?: string; v?: string; changes?: string }>;
 }) {
   const { id } = await params;
-  const { doc, v } = await searchParams;
+  const { doc, v, changes } = await searchParams;
 
   const db = getDb();
   const spec = getSpec(db, id);
@@ -103,6 +104,23 @@ export default async function ThreadPage({
     // reviewer that the interface does not know the rules.
     const gateState = APPROVAL_STATE_FOR_ARTIFACT[openKind];
 
+    // The version before this one, diffed only when the reader asked for the changes. The
+    // same pure function the diff route serves, over the stored rendered markdown.
+    const previous =
+      changes === undefined
+        ? undefined
+        : getArtifactVersion(db, id, openKind, artifact.version - 1);
+    const diff =
+      previous === undefined
+        ? null
+        : {
+            fromVersion: previous.version,
+            toVersion: artifact.version,
+            fromHash: previous.contentHash,
+            toHash: artifact.contentHash,
+            hunks: diffLines(previous.contentMd, artifact.contentMd),
+          };
+
     return {
       kind: openKind,
       contentMd: artifact.contentMd,
@@ -114,6 +132,7 @@ export default async function ThreadPage({
       })),
       isHead: artifact.version === head.version,
       atGate: gateState !== null && spec.status === gateState,
+      diff,
     };
   })();
 
@@ -192,6 +211,7 @@ export default async function ThreadPage({
           specStatus={spec.status}
           evidence={openKind === 'context' ? listEvidence(db, id) : []}
           tasks={openKind === 'tasks' ? listTasks(db, id) : []}
+          diff={paneData.diff}
         />
       )}
     </main>

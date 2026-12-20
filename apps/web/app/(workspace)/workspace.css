@@ -56,6 +56,7 @@
 
   /* The one accent: what can be pressed, what is selected, what is running. */
   --accent: #5145d8;
+  --accent-hover: #4337c4;
   --accent-fg: #4a3fcf;
   --accent-wash: #efeefe;
   --on-accent: #ffffff;
@@ -170,6 +171,7 @@
     --fg-4: #85858e;
 
     --accent: #8f88ff;
+    --accent-hover: #a49eff;
     --accent-fg: #a7a1ff;
     --accent-wash: #1c1a3a;
     --on-accent: #0d0d0f;
@@ -212,6 +214,7 @@
   --fg-4: #85858e;
 
   --accent: #8f88ff;
+  --accent-hover: #a49eff;
   --accent-fg: #a7a1ff;
   --accent-wash: #1c1a3a;
   --on-accent: #0d0d0f;
@@ -646,6 +649,53 @@
   max-inline-size: 40rem;
 }
 
+.empty__eyebrow {
+  display: inline-flex;
+  align-items: center;
+  justify-self: center;
+  gap: var(--s-2);
+  margin: 0;
+  padding: var(--s-1) var(--s-3) var(--s-1) var(--s-2);
+  border: 1px solid var(--line);
+  border-radius: var(--r-full);
+  background: var(--bg-panel);
+  color: var(--fg-3);
+  font-size: var(--text-xs);
+  font-weight: 500;
+}
+
+/* Two bars, as in the rail's mark: a short grey one for what the model proposes and a
+   full green one for what code passed. The one verdict colour on the empty screen. */
+.empty__mark {
+  display: inline-grid;
+  gap: 2px;
+  inline-size: 12px;
+}
+
+.empty__mark::before,
+.empty__mark::after {
+  content: '';
+  block-size: 3px;
+  border-radius: 1px;
+}
+
+.empty__mark::before {
+  inline-size: 70%;
+  background: var(--fg-4);
+}
+
+.empty__mark::after {
+  background: var(--pass);
+}
+
+.empty__code {
+  justify-self: center;
+  margin: 0;
+  color: var(--fg-3);
+  font-family: var(--mono);
+  font-size: var(--text-xs);
+}
+
 .empty__title {
   margin: 0;
   font-size: clamp(var(--text-2xl), 3.4vw, 2.25rem);
@@ -666,33 +716,79 @@
   text-wrap: pretty;
 }
 
-.empty__examples {
+/* Example requests: a label to scan by, then the request as it will be sent. Three
+   equal cards on a wide screen, a list on a narrow one. */
+.examples {
   display: grid;
+  gap: var(--s-2);
+  margin-block-start: var(--s-2);
+}
+
+.examples__title {
+  margin: 0;
+  color: var(--fg-4);
+  font-size: var(--text-2xs);
+  font-weight: 600;
+  letter-spacing: var(--track-caps);
+  text-transform: uppercase;
+}
+
+.examples__list {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(11rem, 1fr));
   gap: var(--s-2);
   margin: 0;
   padding: 0;
   list-style: none;
 }
 
-button.empty__example {
+.examples__list > li {
+  display: grid;
+}
+
+button.examples__item {
+  display: grid;
+  align-content: start;
+  gap: var(--s-1);
   inline-size: 100%;
-  padding: var(--s-3) var(--s-4);
+  padding: var(--s-3);
   border: 1px solid var(--line);
   border-radius: var(--r-md);
   background: var(--bg-panel);
   color: var(--fg-2);
-  font-size: var(--text-sm);
+  font-size: var(--text-xs);
   line-height: 1.5;
   text-align: start;
   cursor: pointer;
   transition:
     border-color var(--dur-fast) var(--ease),
-    color var(--dur-fast) var(--ease);
+    box-shadow var(--dur-fast) var(--ease),
+    transform var(--dur-fast) var(--ease);
 }
 
-button.empty__example:hover {
+button.examples__item:hover {
   border-color: var(--line-2);
+  box-shadow: var(--shadow-2);
   color: var(--fg);
+}
+
+button.examples__item:active {
+  transform: translateY(1px);
+}
+
+.examples__label {
+  color: var(--fg);
+  font-size: var(--text-sm);
+  font-weight: 600;
+  letter-spacing: -0.005em;
+}
+
+.examples__text {
+  display: -webkit-box;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3;
+  line-clamp: 3;
 }
 
 .empty__actions {
@@ -878,10 +974,61 @@ button.empty__example:hover {
   transform: translateY(1px);
 }
 
+.composer__send:not(:disabled):hover {
+  background: var(--accent-hover);
+}
+
 .composer__send:disabled {
   background: var(--bg-active);
   color: var(--fg-3);
   cursor: not-allowed;
+}
+
+/* Pending keeps the accent: the press was accepted and the request is on its way, which
+   is a different thing from "cannot send". */
+.composer__send.is-pending:disabled {
+  background: var(--accent);
+  color: var(--on-accent);
+  cursor: progress;
+}
+
+.composer__spin {
+  inline-size: 14px;
+  block-size: 14px;
+  border: 1.5px solid currentColor;
+  border-inline-end-color: transparent;
+  border-radius: var(--r-full);
+  animation: spin 0.8s linear infinite;
+}
+
+@keyframes spin {
+  to {
+    transform: rotate(1turn);
+  }
+}
+
+/* Under the box: why the button is off, or how to send. Quiet until it is ready. */
+.composer__status {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--s-3);
+  margin: 0;
+  padding: 0 var(--s-1);
+  color: var(--fg-4);
+  font-size: var(--text-2xs);
+}
+
+.composer__ready {
+  color: var(--fg-3);
+}
+
+.composer__count {
+  font-family: var(--mono);
+}
+
+.composer__error {
+  margin-block-start: var(--s-1);
 }
 
 /* ================================================================ thread */
@@ -1333,6 +1480,22 @@ a.step__hit:hover {
   background: var(--fg);
 }
 
+/* An agent question: a round node, so it reads apart from your square and a document's. */
+.msg--agent:not(.msg--artifact) .msg__node {
+  border-radius: var(--r-full);
+}
+
+/* A question still waiting on you: the node takes the amber of "your turn", the one
+   state this design lets pull the eye. Answered, it goes back to grey. */
+.msg--ask.is-open .msg__node {
+  border-color: var(--warn);
+  background: var(--warn-wash);
+}
+
+.msg--ask.is-open .msg__who {
+  color: var(--warn);
+}
+
 .msg--artifact .msg__node {
   border-color: var(--accent);
   background: var(--accent-wash);
@@ -1430,7 +1593,7 @@ a.step__hit:hover {
   background: var(--bg-sunken);
   box-shadow: inset 0 0 0 1px var(--line);
   color: var(--fg-4);
-  font-size: 10.5px;
+  font-size: var(--text-2xs);
   white-space: nowrap;
 }
 
@@ -1513,6 +1676,22 @@ a.step__hit:hover {
 
 .card__open:hover {
   opacity: 0.88;
+}
+
+.card__changes {
+  margin-inline-start: auto;
+  color: var(--accent-fg);
+  font-size: var(--text-xs);
+  font-weight: 500;
+}
+
+.card__changes:hover {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.card__changes + .card__open {
+  margin-inline-start: var(--s-1);
 }
 
 .answer {
@@ -1726,10 +1905,36 @@ a.step__hit:hover {
   gap: var(--s-2);
 }
 
+.ans__progress {
+  margin: 0;
+  color: var(--fg-3);
+  font-size: var(--text-xs);
+}
+
+.ans__progress .tabular {
+  color: var(--warn);
+  font-weight: 600;
+}
+
 .ans__q {
+  display: flex;
+  align-items: baseline;
+  gap: var(--s-2);
   color: var(--fg);
   font-size: var(--text-sm);
   font-weight: 500;
+}
+
+.ans__n {
+  flex: none;
+  color: var(--fg-4);
+  font-family: var(--mono);
+  font-size: var(--text-2xs);
+  font-weight: 400;
+}
+
+.ans__item.is-done .ans__n {
+  color: var(--pass);
 }
 
 .ans__opts {
@@ -1751,6 +1956,16 @@ a.step__hit:hover {
 .ans__opt:hover {
   border-color: var(--accent);
   color: var(--fg);
+}
+
+.ans__opt.is-on {
+  border-color: var(--accent);
+  background: var(--accent-wash);
+  color: var(--accent-fg);
+}
+
+.ans__error {
+  margin: 0;
 }
 
 .ans__input,
@@ -1812,8 +2027,12 @@ a.step__hit:hover {
   box-shadow: var(--shadow-1);
 }
 
-.btn--accent:hover {
+.btn--accent:hover,
+.ans__go:not(:disabled):hover,
+.decide__go:not(:disabled):hover,
+.tfoot__go:hover {
   border-color: transparent;
+  background: var(--accent-hover);
 }
 
 .ans__go:not(:disabled):active,
@@ -2016,6 +2235,35 @@ a.step__hit:hover {
 }
 
 .pane__ver.is-on {
+  background: var(--bg-panel);
+  box-shadow: var(--shadow-1);
+  color: var(--fg);
+}
+
+/* Document or changes: the same segmented shape as the version picker, words not
+   numbers. It follows the versions, so the head reads "which version, shown how", and
+   only appears when there is a version before this one (so the picker is always there). */
+.pane__views {
+  display: flex;
+  gap: 2px;
+  padding: 2px;
+  border-radius: var(--r-sm);
+  background: var(--bg-sunken);
+}
+
+.pane__view {
+  padding: 1px var(--s-2);
+  border-radius: var(--r-xs);
+  color: var(--fg-3);
+  font-size: var(--text-2xs);
+  font-weight: 500;
+}
+
+.pane__view:hover:not(.is-on) {
+  color: var(--fg);
+}
+
+.pane__view.is-on {
   background: var(--bg-panel);
   box-shadow: var(--shadow-1);
   color: var(--fg);
@@ -2280,6 +2528,134 @@ a.step__hit:hover {
   border-block-end: 0;
 }
 
+/* ---------------------------------------------------------------- changes */
+
+.diff {
+  display: grid;
+  gap: var(--s-4);
+}
+
+.diff__head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--s-1) var(--s-4);
+  padding-block-end: var(--s-3);
+  border-block-end: 1px solid var(--line);
+}
+
+.pane__doc .diff__sum,
+.pane__doc .diff__between {
+  margin: 0;
+  font-size: var(--text-xs);
+}
+
+.pane__doc .diff__sum {
+  color: var(--fg-2);
+}
+
+.diff__add {
+  color: var(--accent-fg);
+  font-family: var(--mono);
+  font-weight: 600;
+}
+
+.diff__del {
+  color: var(--fg-3);
+  font-family: var(--mono);
+  font-weight: 600;
+}
+
+.pane__doc .diff__between {
+  color: var(--fg-4);
+}
+
+.pane__doc .diff__between code {
+  color: var(--fg-2);
+}
+
+.diff__hunk {
+  border: 1px solid var(--line);
+  border-radius: var(--r-md);
+  background: var(--bg-panel);
+  overflow: hidden;
+}
+
+.pane__doc .diff__range {
+  margin: 0;
+  padding: var(--s-1) var(--s-3);
+  border-block-end: 1px solid var(--line);
+  background: var(--bg-sunken);
+  color: var(--fg-4);
+  font-size: var(--text-2xs);
+}
+
+.pane__doc .diff__range code {
+  padding: 0;
+  background: none;
+  box-shadow: none;
+  color: inherit;
+}
+
+.diff__lines {
+  margin: 0;
+  padding: var(--s-1) 0;
+  list-style: none;
+  font-family: var(--mono);
+  font-size: var(--text-xs);
+  line-height: 1.6;
+  font-variant-ligatures: none;
+}
+
+.diff__line {
+  display: grid;
+  grid-template-columns: 2.5rem 2.5rem 1.25rem minmax(0, 1fr);
+}
+
+.diff__no {
+  padding-inline-end: var(--s-2);
+  color: var(--fg-4);
+  text-align: end;
+  font-variant-numeric: tabular-nums;
+  user-select: none;
+}
+
+.diff__sign {
+  color: var(--fg-4);
+  text-align: center;
+  user-select: none;
+}
+
+.diff__text {
+  padding-inline-end: var(--s-3);
+  color: var(--fg-2);
+  text-decoration: none;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+/* Added: the accent wash. Not green — green means code passed something. */
+.diff__line--add {
+  background: var(--accent-wash);
+}
+
+.diff__line--add .diff__sign,
+.diff__line--add .diff__text {
+  color: var(--accent-fg);
+}
+
+/* Removed: struck through in grey on the sunken well. Not red — red means refused. */
+.diff__line--remove {
+  background: var(--bg-sunken);
+}
+
+.diff__line--remove .diff__text {
+  color: var(--fg-3);
+  text-decoration: line-through;
+  text-decoration-color: var(--fg-4);
+}
+
 /* ---------------------------------------------------------------- decision */
 
 .decide {
@@ -2301,6 +2677,10 @@ a.step__hit:hover {
 }
 
 .decide__opt {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
   flex: 1;
   padding: var(--s-1) var(--s-2);
   border: 0;
@@ -2315,10 +2695,39 @@ a.step__hit:hover {
     color var(--dur-fast) var(--ease);
 }
 
+.decide__opt:hover:not(.is-on) {
+  color: var(--fg-2);
+}
+
 .decide__opt.is-on {
   background: var(--bg-panel);
   box-shadow: var(--shadow-1);
   color: var(--fg);
+}
+
+/* The verdict each choice records, as a dot. Hollow until chosen, so only the selected
+   decision carries colour. */
+.decide__dot {
+  inline-size: 7px;
+  block-size: 7px;
+  flex: none;
+  border-radius: var(--r-full);
+  box-shadow: inset 0 0 0 1.5px var(--none);
+}
+
+.decide__opt--pass.is-on .decide__dot {
+  background: var(--pass);
+  box-shadow: none;
+}
+
+.decide__opt--warn.is-on .decide__dot {
+  background: var(--warn);
+  box-shadow: none;
+}
+
+.decide__opt--fail.is-on .decide__dot {
+  background: var(--fail);
+  box-shadow: none;
 }
 
 .decide__hint {
@@ -2329,6 +2738,35 @@ a.step__hit:hover {
 
 .decide__go {
   min-block-size: 2.25rem;
+}
+
+/* Sending a spec back is a decision too, but not the one the screen is built to make
+   easy: it gets a plain button, and the accent stays on approving. */
+.decide__go--quiet {
+  border-color: var(--line-2);
+  background: var(--bg-panel);
+  color: var(--fg);
+  box-shadow: var(--shadow-1);
+}
+
+.decide__go--quiet:not(:disabled):hover {
+  border-color: var(--fg-4);
+  background: var(--bg-panel);
+}
+
+.decide__binds {
+  margin: 0;
+  color: var(--fg-4);
+  font-size: var(--text-2xs);
+  text-align: center;
+}
+
+.decide__binds code {
+  color: var(--fg-2);
+}
+
+.decide__error {
+  margin: 0;
 }
 
 /* ---------------------------------------------------------------- grounding */
@@ -2343,7 +2781,7 @@ a.step__hit:hover {
 
 .ground__top {
   display: flex;
-  align-items: baseline;
+  align-items: center;
   gap: var(--s-2);
 }
 
@@ -2351,6 +2789,7 @@ a.step__hit:hover {
   color: var(--pass);
   font-size: var(--text-2xl);
   font-weight: 600;
+  line-height: 1.1;
   letter-spacing: var(--track-tighter);
   font-variant-numeric: tabular-nums;
 }
@@ -2364,6 +2803,21 @@ a.step__hit:hover {
   font-size: var(--text-xs);
 }
 
+.ground__meter {
+  display: block;
+  block-size: 4px;
+  margin-block-start: var(--s-3);
+  border-radius: var(--r-full);
+  background: var(--warn);
+  overflow: hidden;
+}
+
+.ground__ok {
+  display: block;
+  block-size: 100%;
+  background: var(--pass);
+}
+
 .ground__fails {
   display: grid;
   gap: var(--s-2);
@@ -2375,11 +2829,23 @@ a.step__hit:hover {
 
 .ground__fail {
   display: grid;
-  gap: 2px;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: start;
+  gap: var(--s-2);
   padding: var(--s-2) var(--s-3);
-  border-inline-start: 2px solid var(--warn);
-  border-radius: 0 var(--r-sm) var(--r-sm) 0;
+  border: 1px solid var(--warn-line);
+  border-radius: var(--r-sm);
   background: var(--warn-wash);
+}
+
+.ground__fail .glyph {
+  margin-block-start: 2px;
+}
+
+.ground__failBody {
+  display: grid;
+  gap: 2px;
+  min-inline-size: 0;
 }
 
 .ground__ref {
@@ -3156,6 +3622,11 @@ a.step__hit:hover {
   block-size: 1.1rem;
 }
 
+.skel--strip {
+  block-size: 2.25rem;
+  border-radius: var(--r-md);
+}
+
 .skel--card {
   block-size: 6.5rem;
   border-radius: var(--r-md);
@@ -3498,6 +3969,31 @@ a.step__hit:hover {
   .pane__refresh,
   .decide__row button {
     min-block-size: 44px;
+  }
+
+  /* Secondary touch targets: not the 44px of a primary action, but well clear of the
+     24px minimum, so a suggested answer or a version is not a precision tap. */
+  .ans__opt,
+  .pane__ver,
+  .pane__view,
+  .hashRow__value,
+  .card__open {
+    display: inline-flex;
+    align-items: center;
+    min-block-size: 36px;
+  }
+
+  /* The diff's two number columns cost a quarter of a phone's width; the sign is enough. */
+  .diff__line {
+    grid-template-columns: 1.25rem minmax(0, 1fr);
+  }
+
+  .diff__no {
+    display: none;
+  }
+
+  .composer__status {
+    font-size: var(--text-xs);
   }
 
   .rail__item {
