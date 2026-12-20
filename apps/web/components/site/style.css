@@ -1,31 +1,35 @@
 :root {
+  /* Retuned to the workspace's palette (docs/design/ui-redesign.md), so the page someone
+     reads before signing in and the workspace they land in are visibly one product:
+     warm neutrals instead of blue-tinted greys, and the indigo end of the brand gradient
+     as the interactive accent. The verdict colours are the workspace's text-safe ones;
+     the old green and amber were 3.3:1 and 3.2:1 on white and are used as text here. */
   --bg: #ffffff;
-  --bg2: #f6f8fb;
-  --bg3: #eef3fa;
-  --ink: #0b1220;
-  --ink2: #2a3342;
-  --mute: #5b6575;
-  --mute2: #667082;
-  --line: #e6ebf2;
-  --line2: #d6dde8;
-  --acc: #7ab1fe;
-  --acc2: #4f8ff0;
-  /* The accent as TEXT. --acc2 stays for fills and borders, where 3:1 is enough; as a
-     link colour on white it is 3.22:1, short of the 4.5:1 body text needs. */
-  --acc-ink: #2563c9;
-  --acc-bg: #eaf3ff;
-  --ok: #16a34a;
-  --ok-bg: #e8f7ee;
-  --warn: #d97706;
-  --warn-bg: #fff4e0;
-  --bad: #dc2626;
-  --bad-bg: #fdecec;
+  --bg2: #fafaf9;
+  --bg3: #f3f3f1;
+  --ink: #17171a;
+  --ink2: #3d3d44;
+  --mute: #5c5c64;
+  --mute2: #6b6b73;
+  --line: #e5e5e1;
+  --line2: #d4d4cf;
+  --acc: #8f88ff;
+  --acc2: #5d52e0;
+  /* The accent as TEXT, for links on white (7.2:1). --acc2 is 5.6:1 and also used as text. */
+  --acc-ink: #4a3fcf;
+  --acc-bg: #efeefe;
+  --ok: #137a3a;
+  --ok-bg: #eaf6ee;
+  --warn: #985000;
+  --warn-bg: #fdf3e1;
+  --bad: #c0271c;
+  --bad-bg: #fcefed;
   --violet: #8b7bff;
   --violet-bg: #f0eeff;
   --r: 16px;
   --r2: 22px;
-  --shadow: 0 1px 2px rgba(16, 24, 40, 0.04), 0 8px 28px -8px rgba(16, 24, 40, 0.12);
-  --shadow2: 0 2px 6px rgba(16, 24, 40, 0.05), 0 30px 70px -24px rgba(40, 70, 140, 0.28);
+  --shadow: 0 1px 2px rgba(20, 20, 24, 0.04), 0 8px 28px -8px rgba(20, 20, 24, 0.12);
+  --shadow2: 0 2px 6px rgba(20, 20, 24, 0.05), 0 30px 70px -24px rgba(48, 40, 120, 0.26);
   --font: 'Inter', ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
   --mono: 'Geist Mono', ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
 }
