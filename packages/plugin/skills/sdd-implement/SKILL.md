@@ -28,9 +28,13 @@ you are meant to be building.
 3. `start_task` — claim it. **You must do this before editing any file.** Edits are
    refused while no task is in progress, so this is not a formality.
 4. Implement it. Stay inside the task's scope.
-5. Make the acceptance criteria pass, and run the project's tests.
-6. `complete_task` with evidence: what you changed, which files, and how you verified it.
-7. Repeat until `next_task` returns nothing.
+5. Make the acceptance criteria pass with a test for each one, and run the project's tests.
+6. Commit the change. The test gate runs against `HEAD` and refuses a dirty working tree.
+7. `complete_task` with evidence, the commit hash (`git rev-parse HEAD`) and, for every
+   criterion the task verifies, the test that covers it (`path/to/file.test.ts > test name`).
+   The orchestrator runs the project's test command at that commit. If it fails, the task
+   stays in progress and you get the failing output: fix it, commit, and call again.
+8. Repeat until `next_task` returns nothing.
 
 ## Rules
 
@@ -50,6 +54,11 @@ They are produced by the pipeline, not by you.
 the functions and the tests: "Added `validateGstFields` in `src/billing/gst.ts`; 6 unit
 tests in `gst.test.ts` cover each mandatory field, AC-001 and AC-002 pass." That text goes
 into the audit trail and is what a reviewer reads later.
+
+**The test gate decides "done", not you.** Name one real test per criterion, and only the
+criteria the task verifies. A test file that is not in the commit is refused. Do not
+weaken, skip or delete a test to get past the gate; if a criterion cannot be made to pass,
+that is a blocked task, not a completed one.
 
 **If you are blocked, say so.** A missing dependency, an ambiguous criterion, a test you
 cannot make pass — report it rather than marking the task complete. A false completion is

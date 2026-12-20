@@ -11,6 +11,7 @@ import {
   transition,
   writeArtifact,
 } from '../src/index.ts';
+import type { GateRequest, GateRun, TestGate } from '../src/test-gate.ts';
 import type { Actor } from '../src/types.ts';
 
 /**
@@ -212,4 +213,35 @@ export function driveTo(db: Db, specId: string, target: SpecState): void {
   if (current().status !== target) {
     throw new Error(`could not drive spec to ${target}; stopped at ${current().status}`);
   }
+}
+
+/**
+ * A stand-in for the test gate, for suites about task lifecycle rather than about the
+ * gate itself. The real gate runs against a real git repository in `test-gate.test.ts`.
+ * Records every request so a test can assert the gate was (or was not) consulted.
+ */
+export interface StubGate extends TestGate {
+  readonly requests: GateRequest[];
+}
+
+export const STUB_COMMIT = 'a'.repeat(40);
+
+export function stubGate(
+  outcome: { passed: boolean; output?: string } = { passed: true },
+): StubGate {
+  const requests: GateRequest[] = [];
+  return {
+    requests,
+    verify(request: GateRequest): GateRun {
+      requests.push(request);
+      return {
+        commit: STUB_COMMIT,
+        command: 'npm test',
+        exitCode: outcome.passed ? 0 : 1,
+        passed: outcome.passed,
+        outputTail: outcome.output ?? (outcome.passed ? 'all tests passed' : 'FAIL gst.test.ts'),
+        durationMs: 5,
+      };
+    },
+  };
 }

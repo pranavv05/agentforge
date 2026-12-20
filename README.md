@@ -293,15 +293,20 @@ The MCP server and the edit hook ship as one Claude Code plugin at `packages/plu
 
 4. **Tell it what to do:**
 
-   > Call get_approved_spec, then next_task, then start_task, implement that one task, then
-   > complete_task with evidence naming the files.
+   > Call get_approved_spec, then next_task, then start_task, implement that one task with a
+   > test for each acceptance criterion, commit it, then complete_task with evidence, the
+   > commit hash and the test for each criterion.
+
+   Set `SDD_TEST_COMMAND` to the repository's test command (default `npm test`). The test
+   gate runs it at that commit and refuses the completion if it fails.
 
 Interactively, Claude Code asks you once to approve the `agentforge-sdd` tools. In `-p`
 mode add `--allowedTools "mcp__plugin_agentforge-sdd_agentforge-sdd__*" Write Read Edit`,
 since it cannot prompt.
 
 **MCP tools:** `get_approved_spec`, `get_acceptance_criteria`, `next_task`, `start_task`,
-`complete_task` (with file evidence) and `release_task`. All go through the orchestrator;
+`complete_task` (evidence, commit and a test per criterion, checked by the test gate) and
+`release_task`. All go through the orchestrator;
 none can approve anything.
 
 **Skill:** `/sdd-implement` walks a session through the claim → implement → complete loop.
@@ -316,6 +321,8 @@ Set in `.env` (see `.env.example`).
 | --------------------------------------------------------- | -------------------------------------------------------------------------- |
 | `ANTHROPIC_API_KEY` / `OPENROUTER_API_KEY`                | gateway key; either works                                                  |
 | `SDD_DB_PATH`                                             | SQLite file; relative paths resolve from the repo root                     |
+| `SDD_TEST_COMMAND`                                        | Test gate command, run at the task commit; default `npm test`              |
+| `SDD_TEST_TIMEOUT_MS`                                     | Test gate timeout; default 600000 (10 minutes)                             |
 | `SDD_RUN_COST_CAP_USD`                                    | hard spend ceiling per spec run; exceeding it aborts with `BUDGET_EXCEEDED` |
 | `SDD_MODEL_CONTEXT`, `_REQUIREMENTS`, `_DESIGN`, `_TASKS` | model per stage                                                            |
 | `SDD_MAX_TOOL_CALLS`                                      | Context Agent tool-call ceiling (default 25)                               |

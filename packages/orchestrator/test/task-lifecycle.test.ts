@@ -9,10 +9,22 @@ import {
   listAuditEntries,
   listTasks,
   nextAvailableTask,
+  listTestRuns,
   startTask,
   syncTasks,
+  testRefsForSpec,
+  type TestGate,
+  type TestRef,
 } from '../src/index.ts';
-import { AGENT, driveTo, makeSpec, makeTestDb, type TestDb } from './helpers.ts';
+import {
+  AGENT,
+  STUB_COMMIT,
+  driveTo,
+  makeSpec,
+  makeTestDb,
+  stubGate,
+  type TestDb,
+} from './helpers.ts';
 
 /**
  * Claiming, completing and blocking tasks.
@@ -79,13 +91,27 @@ const claim = (specId: string, taskKey: string) =>
     expectedVersion: current(specId).version,
   });
 
-const finish = (specId: string, taskKey: string, evidence = EVIDENCE) =>
+/** Both tasks verify AC-001, so this mapping covers either. */
+const TESTS = [
+  { criterionId: 'AC-001', testRef: 'src/billing/gst.test.ts > rejects a missing GSTIN' },
+];
+
+const finish = (
+  specId: string,
+  taskKey: string,
+  evidence = EVIDENCE,
+  gate: TestGate = stubGate(),
+  tests: readonly TestRef[] = TESTS,
+) =>
   completeTask(db, {
     specId,
     taskKey,
     evidence,
     actor: AGENT,
     expectedVersion: current(specId).version,
+    commit: STUB_COMMIT,
+    tests,
+    gate,
   });
 
 beforeEach(() => {
@@ -291,6 +317,164 @@ describe('completeTask', () => {
       expect(e.code).toBe('PRECONDITION_FAILED');
       expect(e.message).toContain('IMPLEMENTING');
     }
+  });
+});
+
+describe('the test gate on completeTask', () => {
+  /** Asserts a call is refused, and returns the error for closer inspection. */
+  const refused = (fn: () => unknown): AgentForgeError => {
+    try {
+      fn();
+    } catch (error) {
+      return error as AgentForgeError;
+    }
+    throw new Error('expected the completion to be refused');
+  };
+
+  it('refuses a completion whose tests fail, and leaves the task in progress', () => {
+    const specId = released();
+    claim(specId, 'TASK-001');
+
+    const error = refused(() =>
+      finish(specId, 'TASK-001', EVIDENCE, stubGate({ passed: false, output: 'FAIL AC-001' })),
+    );
+
+    // The agent said it was done; the tests said otherwise, and the tests win.
+    expect(error.code).toBe('PRECONDITION_FAILED');
+    expect(error.message).toContain('test gate refused TASK-001');
+    expect(error.message).toContain('FAIL AC-001');
+    expect(getTask(db, specId, 'TASK-001')?.status).toBe('in_progress');
+    expect(getTask(db, specId, 'TASK-001')?.completion_evidence).toBeNull();
+    expect(nextAvailableTask(db, specId)?.task_key).toBe('TASK-001');
+  });
+
+  it('keeps the failed run on the record, beside the passing one that followed', () => {
+    const specId = released();
+    claim(specId, 'TASK-001');
+
+    refused(() => finish(specId, 'TASK-001', EVIDENCE, stubGate({ passed: false })));
+    finish(specId, 'TASK-001');
+
+    const runs = listTestRuns(db, specId, 'TASK-001');
+    expect(runs.map((r) => r.passed)).toEqual([false, true]);
+    expect(runs[0]?.commit_sha).toBe(STUB_COMMIT);
+    expect(runs[0]?.test_refs).toEqual([{ criterion_id: 'AC-001', test_ref: TESTS[0]?.testRef }]);
+    expect(runs[1]?.requested_by).toBe(AGENT.id);
+  });
+
+  it('does not let the last task move the spec to DONE on a failing run', () => {
+    const specId = released();
+    claim(specId, 'TASK-001');
+    finish(specId, 'TASK-001');
+    claim(specId, 'TASK-002');
+
+    refused(() => finish(specId, 'TASK-002', EVIDENCE, stubGate({ passed: false })));
+
+    expect(current(specId).status).toBe('IMPLEMENTING');
+    expect(listAuditEntries(db, specId).at(-1)?.toState).not.toBe('DONE');
+  });
+
+  it('records the commit on the DONE transition', () => {
+    const specId = released();
+    for (const key of ['TASK-001', 'TASK-002']) {
+      claim(specId, key);
+      finish(specId, key);
+    }
+
+    const entry = listAuditEntries(db, specId).at(-1);
+    expect(entry?.toState).toBe('DONE');
+    expect(JSON.parse(entry?.payload ?? 'null')).toMatchObject({ commit: STUB_COMMIT });
+  });
+
+  it('refuses when a criterion the task verifies has no test', () => {
+    const specId = released();
+    claim(specId, 'TASK-001');
+    const gate = stubGate();
+
+    const error = refused(() => finish(specId, 'TASK-001', EVIDENCE, gate, []));
+
+    expect(error.code).toBe('VALIDATION_FAILED');
+    expect(error.message).toContain('no test was named for AC-001');
+    // Refused before any test ran: there is nothing to run the suite for.
+    expect(gate.requests).toHaveLength(0);
+    expect(listTestRuns(db, specId)).toHaveLength(0);
+  });
+
+  it('refuses a test named for a criterion the task does not verify', () => {
+    const specId = released();
+    claim(specId, 'TASK-001');
+
+    const error = refused(() =>
+      finish(specId, 'TASK-001', EVIDENCE, stubGate(), [
+        ...TESTS,
+        { criterionId: 'AC-099', testRef: 'src/padding.test.ts' },
+      ]),
+    );
+    expect(error.message).toContain('does not verify AC-099');
+  });
+
+  it('refuses two tests for one criterion', () => {
+    const specId = released();
+    claim(specId, 'TASK-001');
+
+    const error = refused(() =>
+      finish(specId, 'TASK-001', EVIDENCE, stubGate(), [
+        ...TESTS,
+        { criterionId: 'AC-001', testRef: 'src/other.test.ts' },
+      ]),
+    );
+    expect(error.message).toContain('repeated: AC-001');
+  });
+
+  it('propagates a gate that cannot check the request, and records nothing', () => {
+    const specId = released();
+    claim(specId, 'TASK-001');
+    const gate: TestGate = {
+      verify: () => {
+        throw new Error('the working tree has uncommitted changes');
+      },
+    };
+
+    expect(() => finish(specId, 'TASK-001', EVIDENCE, gate)).toThrow(/uncommitted/);
+    expect(listTestRuns(db, specId)).toHaveLength(0);
+    expect(getTask(db, specId, 'TASK-001')?.status).toBe('in_progress');
+  });
+
+  it('does not re-run the suite for a replayed completion', () => {
+    const specId = released();
+    claim(specId, 'TASK-001');
+    finish(specId, 'TASK-001');
+
+    const gate = stubGate();
+    const again = finish(specId, 'TASK-001', EVIDENCE, gate);
+    expect(again.testRun).toBeNull();
+    expect(gate.requests).toHaveLength(0);
+  });
+
+  it('feeds only passing runs to the trace matrix, with their commit', () => {
+    const specId = released();
+    claim(specId, 'TASK-001');
+
+    refused(() => finish(specId, 'TASK-001', EVIDENCE, stubGate({ passed: false })));
+    expect(testRefsForSpec(db, specId).size).toBe(0);
+
+    finish(specId, 'TASK-001');
+    expect(testRefsForSpec(db, specId).get('AC-001')).toBe(
+      `${TESTS[0]?.testRef ?? ''} @ ${STUB_COMMIT.slice(0, 12)}`,
+    );
+  });
+
+  it('makes a recorded run impossible to edit or delete while the spec exists', () => {
+    const specId = released();
+    claim(specId, 'TASK-001');
+    refused(() => finish(specId, 'TASK-001', EVIDENCE, stubGate({ passed: false })));
+
+    // The point of keeping a failed run is that it cannot be tidied away afterwards.
+    expect(() => db.$client.prepare('UPDATE task_test_runs SET passed = 1').run()).toThrow(
+      /append-only/,
+    );
+    expect(() => db.$client.prepare('DELETE FROM task_test_runs').run()).toThrow(/append-only/);
+    expect(listTestRuns(db, specId)).toHaveLength(1);
   });
 });
 

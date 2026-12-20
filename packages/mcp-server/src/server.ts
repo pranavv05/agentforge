@@ -1,12 +1,14 @@
 import {
+  AcceptanceCriterionIdSchema,
   RequirementsProposalSchema,
   TaskIdSchema,
   isAgentForgeError,
   isImplementationState,
 } from '@agentforge/contract';
-import { type Db, getDb, parseJsonColumn } from '@agentforge/db';
+import { type Db, getDb, parseJsonColumn, resolveDbPath } from '@agentforge/db';
 import {
   completeTask,
+  createGitTestGate,
   releaseTask,
   getHeadArtifact,
   getTask,
@@ -16,11 +18,13 @@ import {
   startTask,
   tasksWithMissingDependencies,
   type Actor,
+  type TestGate,
 } from '@agentforge/orchestrator';
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import type { CallToolResult } from '@modelcontextprotocol/sdk/types.js';
+import { resolve } from 'node:path';
 import { z } from 'zod';
-import { requireSpecId } from './spec-context.ts';
+import { CURRENT_SPEC_FILE, requireSpecId } from './spec-context.ts';
 
 /**
  * The implementation-phase MCP server.
@@ -69,11 +73,46 @@ export interface ServerOptions {
   /** Injected by tests; defaults to the resolved session spec. */
   readonly specId?: string;
   readonly cwd?: string;
+  /** Injected by tests; defaults to a git-backed gate over the session's repository. */
+  readonly gate?: TestGate;
+}
+
+/** `${FOO}` that nothing expanded is treated as unset, as everywhere else. */
+function envSetting(name: string): string | undefined {
+  const value = process.env[name]?.trim();
+  if (value === undefined || value.length === 0) return undefined;
+  return /^\${[A-Za-z_][A-Za-z0-9_]*}$/.test(value) ? undefined : value;
+}
+
+/**
+ * The real gate for this session.
+ *
+ * The test command is the developer's configuration, never the agent's: `SDD_TEST_COMMAND`,
+ * defaulting to `npm test`. The session pin and the database (with its WAL and journal
+ * files) are excluded from the clean-tree check, because they sit in the working tree
+ * without being part of any change.
+ */
+export function defaultTestGate(cwd: string = process.cwd()): TestGate {
+  const dbPath = resolveDbPath();
+  const timeout = Number(envSetting('SDD_TEST_TIMEOUT_MS'));
+  return createGitTestGate({
+    repoDir: cwd,
+    command: envSetting('SDD_TEST_COMMAND') ?? 'npm test',
+    ...(Number.isFinite(timeout) && timeout > 0 ? { timeoutMs: timeout } : {}),
+    ignorePaths: [
+      resolve(cwd, CURRENT_SPEC_FILE),
+      dbPath,
+      `${dbPath}-wal`,
+      `${dbPath}-shm`,
+      `${dbPath}-journal`,
+    ],
+  });
 }
 
 export function createSddServer(options: ServerOptions = {}): McpServer {
   const db = (): Db => options.db ?? getDb();
   const specId = (): string => options.specId ?? requireSpecId(options.cwd);
+  const gate = (): TestGate => options.gate ?? defaultTestGate(options.cwd);
 
   const server = new McpServer({
     name: 'agentforge-sdd',
@@ -191,11 +230,16 @@ export function createSddServer(options: ServerOptions = {}): McpServer {
   server.registerTool(
     'complete_task',
     {
-      title: 'Complete a task, with evidence',
+      title: 'Complete a task, through the test gate',
       description:
-        'Marks the claimed task complete. Evidence is mandatory and is recorded in the audit ' +
-        'trail: state what you changed and how you verified it, naming the files touched and ' +
-        'the tests that now pass. Completing the last task moves the spec to DONE.',
+        'Marks the claimed task complete, but only if the test gate passes. First commit your ' +
+        'change. Then pass that commit hash and, for every acceptance criterion the task ' +
+        'verifies (see start_task), the test that covers it. The orchestrator checks the ' +
+        'commit is HEAD and the working tree is clean, checks each named test file exists in ' +
+        'that commit, runs the repository test command, and records the result. If the tests ' +
+        'fail, the task stays in progress and the failing output is returned: fix the code, ' +
+        'commit again and retry. Evidence is still mandatory and is recorded in the audit ' +
+        'trail. Completing the last task moves the spec to DONE.',
       inputSchema: {
         task_key: TaskIdSchema.describe('The task being completed, e.g. TASK-001.'),
         evidence: z
@@ -205,9 +249,32 @@ export function createSddServer(options: ServerOptions = {}): McpServer {
           .describe(
             'What changed and how it was verified. Name the files and the tests that pass.',
           ),
+        commit: z
+          .string()
+          .regex(/^[0-9a-fA-F]{7,40}$/, 'commit must be a git commit hash')
+          .describe('The commit that holds the change (git rev-parse HEAD). Must be HEAD.'),
+        tests: z
+          .array(
+            z.strictObject({
+              criterion_id: AcceptanceCriterionIdSchema.describe('e.g. AC-001'),
+              test_ref: z
+                .string()
+                .min(1)
+                .max(400)
+                .describe(
+                  'Repository-relative test file, optionally " > " and the test name, e.g. ' +
+                    '"src/billing/gst.test.ts > rejects a missing GSTIN".',
+                ),
+            }),
+          )
+          .max(30)
+          .describe(
+            'One entry per acceptance criterion the task verifies, and no others. Empty only ' +
+              'when the task verifies no criteria.',
+          ),
       },
     },
-    ({ task_key, evidence }) =>
+    ({ task_key, evidence, commit, tests }) =>
       run(() => {
         const id = specId();
         const spec = requireSpecById(db(), id);
@@ -218,12 +285,24 @@ export function createSddServer(options: ServerOptions = {}): McpServer {
           evidence,
           actor: AGENT,
           expectedVersion: spec.version,
+          commit,
+          tests: tests.map((t) => ({ criterionId: t.criterion_id, testRef: t.test_ref })),
+          gate: gate(),
         });
 
         return {
           task: result.task,
           remaining: result.remaining,
           spec_completed: result.specCompleted,
+          test_gate:
+            result.testRun === null
+              ? { replayed: true }
+              : {
+                  passed: result.testRun.passed,
+                  commit: result.testRun.commit_sha,
+                  command: result.testRun.command,
+                  duration_ms: result.testRun.duration_ms,
+                },
           next_hint:
             result.remaining > 0
               ? 'Call next_task for the next available task.'

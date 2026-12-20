@@ -60,7 +60,9 @@ claude --plugin-dir /path/to/agentforge/packages/plugin
 
 Pin the session to the spec by writing `.sdd/current-spec` in the repository, or by
 setting `SDD_SPEC_ID`. From there the agent calls `next_task`, `start_task`, writes the
-code, and `complete_task` with evidence.
+code, commits it, and calls `complete_task` with evidence, the commit and a test for each
+acceptance criterion. The test gate runs the repository's tests at that commit and refuses
+the completion if they fail.
 
 The `PreToolUse` hook refuses `Edit`, `Write`, `NotebookEdit` and `MultiEdit` unless the
 spec is released **and** a task is claimed, and it fails closed on any internal error.

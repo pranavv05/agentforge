@@ -17,8 +17,11 @@
  *   wrong working directory;
  * - it runs against a **real database file**, not a fixture built in memory.
  *
- * It writes no code. The evidence it records says plainly that it is a smoke run, so a
- * spec driven by this script can never be mistaken for one a developer implemented.
+ * It writes no code, so it cannot honestly complete a task: completion now goes through
+ * the test gate, which needs a commit and a passing test run. What it proves instead is the
+ * refusal. The server runs in a scratch git repository whose test command always fails;
+ * the script claims the first task, asks to complete it, checks the gate refuses and
+ * records the failed run, then releases the claim so the spec is left as it was found.
  *
  *   npm run sdd:smoke:implement -- <spec-id>
  *
@@ -26,7 +29,10 @@
  */
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { StdioClientTransport } from '@modelcontextprotocol/sdk/client/stdio.js';
-import { resolve } from 'node:path';
+import { execFileSync } from 'node:child_process';
+import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join, resolve } from 'node:path';
 import { REPO_ROOT, resolveDbPath } from '@agentforge/db';
 
 const specId = process.argv[2];
@@ -79,11 +85,41 @@ const dbPath = resolveDbPath();
 // Launched from somewhere else entirely, because Claude Code runs in the repository
 // being implemented — not in this one. Any path the server resolves against its working
 // directory rather than its own location fails here and nowhere else.
+//
+// A scratch git repository stands in for that repository: one committed placeholder test
+// file and a test command that always fails, so the gate has something real to refuse.
+const scratch = mkdtempSync(join(tmpdir(), 'agentforge-implement-smoke-'));
+const scratchGit = (...args: string[]): string =>
+  execFileSync(
+    'git',
+    [
+      '-c',
+      'user.name=AgentForge smoke',
+      '-c',
+      'user.email=smoke@example.com',
+      '-c',
+      'commit.gpgsign=false',
+      ...args,
+    ],
+    { cwd: scratch, encoding: 'utf8' },
+  ).trim();
+scratchGit('init', '-q');
+mkdirSync(join(scratch, 'smoke'));
+writeFileSync(join(scratch, 'smoke', 'placeholder.test.js'), '// smoke placeholder\n');
+scratchGit('add', '-A');
+scratchGit('commit', '-q', '-m', 'smoke placeholder');
+const head = scratchGit('rev-parse', 'HEAD');
+
 const transport = new StdioClientTransport({
   command: process.execPath,
   args: [resolve(REPO_ROOT, 'packages/plugin/src/bin.ts')],
-  env: { ...process.env, SDD_DB_PATH: dbPath, SDD_SPEC_ID: specId },
-  cwd: process.env['TMP'] ?? REPO_ROOT,
+  env: {
+    ...process.env,
+    SDD_DB_PATH: dbPath,
+    SDD_SPEC_ID: specId,
+    SDD_TEST_COMMAND: 'node -e "console.error(\'smoke: failing on purpose\'); process.exit(1)"',
+  },
+  cwd: scratch,
 });
 
 const client = new Client({ name: 'agentforge-implement-smoke', version: '0.1.0' });
@@ -113,7 +149,7 @@ if (spec['implementation_permitted'] !== true) {
   process.exit(1);
 }
 
-let completed = 0;
+let refused = 0;
 
 // Bounded rather than `while (true)`: a server bug that kept offering the same task
 // would otherwise spin forever against a real database.
@@ -155,22 +191,35 @@ for (let round = 0; round < 50; round += 1) {
   );
   process.stdout.write(`  claimed    spec is ${str(started['spec_status'])}\n`);
 
-  const finished = payload(
-    await client.callTool({
-      name: 'complete_task',
-      arguments: {
-        spec_id: specId,
-        task_key: key,
-        // Says what it is. This script writes no code, and evidence that implied
-        // otherwise would be a lie recorded in an append-only log.
-        evidence:
-          `Smoke run: ${key} was claimed and completed through the MCP server to exercise ` +
-          `the implementation phase end to end. No source files were modified.`,
-      },
-    }),
-  );
-  process.stdout.write(`  completed  spec is ${str(finished['spec_status'])}\n`);
-  completed += 1;
+  const attempt = await client.callTool({
+    name: 'complete_task',
+    arguments: {
+      task_key: key,
+      evidence:
+        `Smoke run: ${key} was claimed to check that the test gate refuses a completion ` +
+        'whose tests fail. No source files were modified.',
+      commit: head,
+      tests: list.map((item) => ({
+        criterion_id: str((item as Record<string, unknown>)['id']),
+        test_ref: 'smoke/placeholder.test.js',
+      })),
+    },
+  });
+  const refusal = JSON.stringify(attempt.content);
+  if (attempt.isError !== true || !refusal.includes('test gate refused')) {
+    process.stderr.write(`  the gate did NOT refuse a failing run: ${refusal.slice(0, 400)}\n`);
+    await client.close();
+    process.exit(1);
+  }
+  process.stdout.write('  refused    the test gate refused the failing run, as it must\n');
+
+  await client.callTool({
+    name: 'release_task',
+    arguments: { task_key: key, reason: 'Smoke run finished; releasing the claim it made.' },
+  });
+  process.stdout.write('  released   claim given back\n');
+  refused += 1;
+  break;
 }
 
 const final = payload(
@@ -178,7 +227,7 @@ const final = payload(
 );
 
 process.stdout.write(
-  `\n${String(completed)} task(s) completed. Final state: ${str(final['status'])}\n`,
+  `\n${String(refused)} completion(s) refused by the test gate. Final state: ${str(final['status'])}\n`,
 );
 
 await client.close();

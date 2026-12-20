@@ -26,6 +26,7 @@ const {
   decideArtifact,
   getHeadArtifact,
   getSpec,
+  recordTestRunInTx,
   syncTasks,
   transition,
   writeArtifact,
@@ -236,6 +237,46 @@ describe('GET /api/specs/:id/compliance/trace', () => {
     });
     // Not yet implemented, so no test reference: the honest state of the chain.
     expect(traced?.test_ref).toBeNull();
+  });
+
+  it('reaches the test column only through a test-gate run that passed', async () => {
+    const specId = tracedSpec();
+    const commit = 'd'.repeat(40);
+    const record = (passed: boolean): void => {
+      getDb().transaction((tx) => {
+        recordTestRunInTx(tx, {
+          specId,
+          taskKey: 'TASK-001',
+          run: {
+            commit,
+            command: 'npm test',
+            exitCode: passed ? 0 : 1,
+            passed,
+            outputTail: passed ? 'ok' : 'FAIL',
+            durationMs: 3,
+          },
+          tests: [{ criterionId: 'AC-001', testRef: 'test/series.test.ts > numbers 41 then 42' }],
+          requestedBy: 'claude-code',
+          correlationId: 'corr_test',
+        });
+      });
+    };
+
+    const testRef = async (): Promise<string | null | undefined> => {
+      const parsed = contract.GetComplianceTraceResponseSchema.parse(
+        await json(await get(specId), 200),
+      );
+      return parsed.coverage.traces.find((t) => t.rule_key === 'GST-003')?.test_ref;
+    };
+
+    // A test the agent named but the gate saw fail is not a trace to a test.
+    record(false);
+    expect(await testRef()).toBeNull();
+
+    record(true);
+    expect(await testRef()).toBe(
+      `test/series.test.ts > numbers 41 then 42 @ ${commit.slice(0, 12)}`,
+    );
   });
 
   it('reports applicable rules that nothing references as gaps', async () => {

@@ -260,6 +260,20 @@ describe('a spec from a feature request to DONE', () => {
       actor: IMPLEMENTER,
       evidence: 'gst-export.test.ts covers AC-001',
       expectedVersion: version(),
+      commit: 'c'.repeat(40),
+      tests: [{ criterionId: 'AC-001', testRef: 'test/gst-export.test.ts' }],
+      // The gate's own behaviour is proved against a real repository in
+      // orchestrator/test/test-gate.test.ts; here it only has to pass so the chain closes.
+      gate: {
+        verify: () => ({
+          commit: 'c'.repeat(40),
+          command: 'npm test',
+          exitCode: 0,
+          passed: true,
+          outputTail: 'ok',
+          durationMs: 1,
+        }),
+      },
     });
 
     expect(status()).toBe('DONE');

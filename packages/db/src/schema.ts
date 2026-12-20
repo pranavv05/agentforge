@@ -297,6 +297,34 @@ export const repoModules = sqliteTable(
   (t) => [uniqueIndex('uq_repo_modules').on(t.specId, t.modulePath)],
 );
 
+/**
+ * The test gate's record (migration 0006). Append-only by trigger: a failed run cannot be
+ * removed to make a task's history look clean.
+ */
+export const taskTestRuns = sqliteTable(
+  'task_test_runs',
+  {
+    id: text('id').primaryKey(),
+    specId: text('spec_id')
+      .notNull()
+      .references(() => specs.id, { onDelete: 'cascade' }),
+    taskKey: text('task_key').notNull(),
+    commitSha: text('commit_sha').notNull(),
+    command: text('command').notNull(),
+    exitCode: integer('exit_code'),
+    passed: integer('passed').notNull(),
+    testRefs: text('test_refs')
+      .notNull()
+      .default(sql`'[]'`),
+    outputTail: text('output_tail').notNull(),
+    durationMs: integer('duration_ms').notNull(),
+    requestedBy: text('requested_by').notNull(),
+    correlationId: text('correlation_id'),
+    createdAt: text('created_at').notNull(),
+  },
+  (t) => [index('idx_task_test_runs_spec').on(t.specId, t.taskKey)],
+);
+
 export const schemaMigrations = sqliteTable('schema_migrations', {
   name: text('name').primaryKey(),
   appliedAt: text('applied_at').notNull(),
