@@ -38,7 +38,8 @@ function StageBar({ status, awaiting }: { status: SpecState; awaiting: boolean }
     <span className={`sbar${status === 'FAILED' ? ' sbar--failed' : ''}`} aria-hidden="true">
       {STAGE_NAMES.map((name, index) => {
         const n = index + 1;
-        const state = status === 'DONE' ? 'done' : n < at ? 'past' : n === at ? 'here' : 'ahead';
+        const current = awaiting ? 'wait' : 'here';
+        const state = status === 'DONE' ? 'done' : n < at ? 'past' : n === at ? current : 'ahead';
         return <span className={`sbar__seg sbar__seg--${state}`} key={name} />;
       })}
     </span>
