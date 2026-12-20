@@ -1190,9 +1190,13 @@ a.step__hit:hover {
 }
 
 .step__label {
+  max-inline-size: 100%;
   color: var(--fg-3);
   font-size: var(--text-xs);
   font-weight: 600;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .step--done .step__label,
@@ -1252,6 +1256,23 @@ a.step__hit:hover {
 
   .step::after {
     inset-inline: calc(50% + 14px) calc(-50% + 14px);
+  }
+}
+
+/* Narrower still (a phone): six names cannot fit, so only the current stage is named on
+   screen. The others keep their node, and their name stays in the accessible text. */
+@container thread (max-width: 30rem) {
+  .step:not([aria-current='step']) .step__label {
+    position: absolute !important;
+    inline-size: 1px;
+    block-size: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+
+  /* The one remaining name may spill into its neighbours' empty space. */
+  .step[aria-current='step'] .step__label {
+    overflow: visible;
   }
 }
 

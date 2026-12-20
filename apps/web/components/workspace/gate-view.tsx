@@ -126,7 +126,9 @@ function Tail({ label, text }: { label: string; text: string }) {
   return (
     <details className="tail">
       <summary className="tail__sum">{label}</summary>
-      <pre className="tail__pre" tabIndex={0}>
+      {/* Focusable so a long log can be scrolled by keyboard; a region with a name, because
+          a focusable element with neither tells a screen reader nothing. */}
+      <pre className="tail__pre" tabIndex={0} role="region" aria-label={label}>
         {text}
       </pre>
     </details>
