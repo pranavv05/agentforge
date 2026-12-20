@@ -799,10 +799,12 @@
   }
 }
 
+/* A column that never grows past the dialog: the list in the middle is the one part that
+   shrinks and scrolls, so the field and the key hints stay in view. */
 .palette__box {
-  display: grid;
-  grid-template-rows: auto minmax(0, 1fr) auto;
-  max-block-size: inherit;
+  display: flex;
+  flex-direction: column;
+  max-block-size: min(32rem, calc(100vh - 6rem));
 }
 
 .palette__field {
@@ -859,6 +861,7 @@
 }
 
 .palette__list {
+  flex: 1 1 auto;
   min-block-size: 0;
   padding: var(--s-2);
   overflow-y: auto;
