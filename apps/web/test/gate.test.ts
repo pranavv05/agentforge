@@ -60,7 +60,11 @@ const proof = (failedBefore: boolean): TestProof => ({
   start_commit: START,
   command: 'npx vitest run src/billing/gst.test.ts',
   exit_code: failedBefore ? 1 : 0,
+  after_exit_code: 0,
   failed_before: failedBefore,
+  reason: failedBefore
+    ? null
+    : 'the named tests already passed before the change, so they do not test it',
   output_tail: failedBefore ? 'FAIL rejects a missing GSTIN' : 'PASS',
 });
 
@@ -92,6 +96,8 @@ function record(
         passed,
         outputTail: passed ? 'all tests passed' : 'FAIL gst.test.ts',
         durationMs: 1234,
+        scope: null,
+        proof: null,
       },
       tests: [
         { criterionId: 'AC-001', testRef: 'src/billing/gst.test.ts > rejects a missing GSTIN' },
@@ -328,9 +334,13 @@ describe('the gate model', () => {
   it('reads the fail-before proof three ways, and never calls a missing one green', () => {
     expect(model.proofCheck(proof(true))).toMatchObject({
       verdict: 'pass',
-      headline: 'The named tests failed before the change, so they test it',
+      headline: 'The named tests failed before the change and pass after it, so they test it',
     });
-    expect(model.proofCheck(proof(false)).verdict).toBe('fail');
+    expect(model.proofCheck(proof(false))).toMatchObject({
+      verdict: 'fail',
+      headline:
+        'Not proven: the named tests already passed before the change, so they do not test it',
+    });
     expect(model.proofCheck(null)).toMatchObject({ verdict: 'none', evidence: [] });
   });
 

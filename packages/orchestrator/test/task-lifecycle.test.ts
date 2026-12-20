@@ -571,3 +571,164 @@ describe('the implementation phase end to end', () => {
     expect(() => claim(specId, 'TASK-001')).toThrow();
   });
 });
+
+describe('scope and fail-before proof on completeTask', () => {
+  const START = 'c'.repeat(40);
+
+  const refused = (fn: () => unknown): AgentForgeError => {
+    try {
+      fn();
+    } catch (error) {
+      return error as AgentForgeError;
+    }
+    throw new Error('expected the completion to be refused');
+  };
+
+  const claimAt = (specId: string, taskKey: string, startCommit: string | null) =>
+    startTask(db, {
+      specId,
+      taskKey,
+      actor: AGENT,
+      expectedVersion: current(specId).version,
+      startCommit,
+    });
+
+  const proof = (failedBefore: boolean) => ({
+    start_commit: START,
+    command: 'npm test -- src/billing/gst.test.ts',
+    exit_code: failedBefore ? 1 : 0,
+    after_exit_code: 0,
+    failed_before: failedBefore,
+    reason: failedBefore
+      ? null
+      : 'the named tests already passed before the change, so they do not test it',
+    output_tail: failedBefore ? 'FAIL' : 'PASS',
+  });
+
+  it('hands the gate the start commit recorded at claim time', () => {
+    const specId = released();
+    claimAt(specId, 'TASK-001', START);
+    const gate = stubGate();
+    finish(specId, 'TASK-001', EVIDENCE, gate);
+    expect(gate.requests[0]?.startCommit).toBe(START);
+    expect(gate.requests[0]?.citedFiles).toEqual([]);
+  });
+
+  it('passes a null start commit for a task claimed outside git', () => {
+    const specId = released();
+    claimAt(specId, 'TASK-001', null);
+    const gate = stubGate();
+    finish(specId, 'TASK-001', EVIDENCE, gate);
+    expect(gate.requests[0]?.startCommit).toBeNull();
+  });
+
+  it('refuses when the named tests already passed before the change, and keeps the run', () => {
+    const specId = released();
+    claimAt(specId, 'TASK-001', START);
+
+    const error = refused(() =>
+      finish(specId, 'TASK-001', EVIDENCE, stubGate({ passed: true, proof: proof(false) })),
+    );
+
+    expect(error.code).toBe('PRECONDITION_FAILED');
+    expect(error.message).toContain('fail-before proof did not hold');
+    expect(error.message).toContain('already passed before the change');
+    expect(getTask(db, specId, 'TASK-001')?.status).toBe('in_progress');
+
+    // The suite passed, so the run is recorded as passed; it is the proof that refused it.
+    const runs = listTestRuns(db, specId, 'TASK-001');
+    expect(runs).toHaveLength(1);
+    expect(runs[0]?.passed).toBe(true);
+    expect(runs[0]?.proof?.failed_before).toBe(false);
+    // And a refused run does not reach the trace matrix, even though its suite passed.
+    expect(testRefsForSpec(db, specId).size).toBe(0);
+  });
+
+  it('completes when the proof holds, and stores it on the run', () => {
+    const specId = released();
+    claimAt(specId, 'TASK-001', START);
+    finish(specId, 'TASK-001', EVIDENCE, stubGate({ passed: true, proof: proof(true) }));
+    expect(getTask(db, specId, 'TASK-001')?.status).toBe('completed');
+    expect(listTestRuns(db, specId, 'TASK-001')[0]?.proof?.failed_before).toBe(true);
+  });
+
+  it('refuses a blocked scope report, naming the offending file', () => {
+    const specId = released();
+    claimAt(specId, 'TASK-001', START);
+    const scope = {
+      start_commit: START,
+      mode: 'warn' as const,
+      blocked: true,
+      files: [
+        {
+          path: 'test/old.test.ts',
+          change: 'deleted' as const,
+          in_scope: false,
+          reason: 'an existing test was removed; that is refused in every mode',
+        },
+      ],
+    };
+
+    const error = refused(() =>
+      finish(specId, 'TASK-001', EVIDENCE, stubGate({ passed: true, scope })),
+    );
+    expect(error.message).toContain("out of the task's scope");
+    expect(error.message).toContain('test/old.test.ts');
+    expect(getTask(db, specId, 'TASK-001')?.status).toBe('in_progress');
+  });
+
+  it('records a warn-mode scope report without refusing', () => {
+    const specId = released();
+    claimAt(specId, 'TASK-001', START);
+    const scope = {
+      start_commit: START,
+      mode: 'warn' as const,
+      blocked: false,
+      files: [
+        {
+          path: 'src/other.ts',
+          change: 'modified' as const,
+          in_scope: false,
+          reason: 'existing file the task does not cite',
+        },
+      ],
+    };
+    finish(specId, 'TASK-001', EVIDENCE, stubGate({ passed: true, scope }));
+    expect(getTask(db, specId, 'TASK-001')?.status).toBe('completed');
+    expect(listTestRuns(db, specId, 'TASK-001')[0]?.scope?.files[0]?.in_scope).toBe(false);
+  });
+
+  it('counts files an earlier task changed in scope for the next task', () => {
+    const specId = released();
+    claimAt(specId, 'TASK-001', START);
+    const scope = {
+      start_commit: START,
+      mode: 'warn' as const,
+      blocked: false,
+      files: [{ path: 'src/gst.ts', change: 'added' as const, in_scope: true, reason: 'new file' }],
+    };
+    finish(specId, 'TASK-001', EVIDENCE, stubGate({ passed: true, scope }));
+
+    claimAt(specId, 'TASK-002', START);
+    const gate = stubGate();
+    finish(specId, 'TASK-002', EVIDENCE, gate);
+    expect(gate.requests[0]?.earlierFiles).toEqual(['src/gst.ts']);
+  });
+
+  it('clears the start commit when a claim is released', async () => {
+    const { releaseTask } = await import('../src/index.ts');
+    const specId = released();
+    claimAt(specId, 'TASK-001', START);
+    releaseTask(db, {
+      specId,
+      taskKey: 'TASK-001',
+      reason: 'claimed the wrong task',
+      actor: AGENT,
+      expectedVersion: current(specId).version,
+    });
+    claimAt(specId, 'TASK-001', null);
+    const gate = stubGate();
+    finish(specId, 'TASK-001', EVIDENCE, gate);
+    expect(gate.requests[0]?.startCommit).toBeNull();
+  });
+});

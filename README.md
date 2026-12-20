@@ -325,6 +325,9 @@ Set in `.env` (see `.env.example`).
 | `SDD_DB_PATH`                                             | SQLite file; relative paths resolve from the repo root                     |
 | `SDD_TEST_COMMAND`                                        | Test gate command, run at the task commit; default `npm test`              |
 | `SDD_TEST_TIMEOUT_MS`                                     | Test gate timeout; default 600000 (10 minutes)                             |
+| `SDD_TEST_FILE_COMMAND`                                   | Runs only the named tests, `{files}` replaced; used by the fail-before proof |
+| `SDD_PROOF`                                               | `off` disables the fail-before proof; default on                           |
+| `SDD_SCOPE_MODE`                                          | `warn` (default) records out-of-scope files; `strict` refuses them         |
 | `SDD_RUN_COST_CAP_USD`                                    | hard spend ceiling per spec run; exceeding it aborts with `BUDGET_EXCEEDED` |
 | `SDD_MODEL_CONTEXT`, `_REQUIREMENTS`, `_DESIGN`, `_TASKS` | model per stage                                                            |
 | `SDD_MAX_TOOL_CALLS`                                      | Context Agent tool-call ceiling (default 25)                               |

@@ -109,21 +109,28 @@ export function proofCheck(proof: TestProof | null): Check {
     };
   }
 
-  const evidence = [`at ${short(proof.start_commit)}`, proof.command, exitPhrase(proof.exit_code)];
+  const evidence = [
+    `before at ${short(proof.start_commit)}: ${exitPhrase(proof.exit_code)}`,
+    `after: ${exitPhrase(proof.after_exit_code)}`,
+    proof.command,
+  ];
 
   return proof.failed_before
     ? {
         key: 'proof',
         label,
         verdict: 'pass',
-        headline: 'The named tests failed before the change, so they test it',
+        headline: 'The named tests failed before the change and pass after it, so they test it',
         evidence,
       }
     : {
         key: 'proof',
         label,
         verdict: 'fail',
-        headline: 'The named tests already passed before the change, so they prove nothing',
+        headline:
+          proof.reason === null
+            ? 'The named tests did not fail before the change, so they prove nothing'
+            : `Not proven: ${proof.reason}`,
         evidence,
       };
 }

@@ -115,7 +115,12 @@ export {
 export {
   DEFAULT_TEST_TIMEOUT_MS,
   assertSafeTestPath,
+  buildScopeReport,
   createGitTestGate,
+  defaultFileCommand,
+  gateAllows,
+  isTestPath,
+  runFailBeforeProof,
   testFileOf,
   type GateRequest,
   type GateRun,

@@ -290,8 +290,15 @@ export const TestProofSchema = z.strictObject({
   start_commit: z.string().length(40),
   command: z.string(),
   exit_code: z.number().int().nullable(),
-  /** True when the tests failed before the change, which is what proves they test it. */
+  /** The same named tests, run again at the gate commit. Must be 0. */
+  after_exit_code: z.number().int().nullable(),
+  /**
+   * True when the named tests failed at the start commit and passed at the gate commit:
+   * the evidence that they test the change rather than something already true.
+   */
   failed_before: z.boolean(),
+  /** Why the proof did not hold, in plain words. Null when it held. */
+  reason: z.string().nullable(),
   output_tail: z.string(),
 });
 

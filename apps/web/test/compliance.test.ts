@@ -254,6 +254,8 @@ describe('GET /api/specs/:id/compliance/trace', () => {
             passed,
             outputTail: passed ? 'ok' : 'FAIL',
             durationMs: 3,
+            scope: null,
+            proof: null,
           },
           tests: [{ criterionId: 'AC-001', testRef: 'test/series.test.ts > numbers 41 then 42' }],
           requestedBy: 'claude-code',

@@ -29,9 +29,21 @@ three things none of them claim:
    verifies. The orchestrator checks the commit is `HEAD` on a clean tree and that each
    named test file exists in it, runs `SDD_TEST_COMMAND` (default `npm test`), records the
    run in the append-only `task_test_runs` table (migration 0006), and refuses on a
-   failure. Only passing runs feed the trace matrix's `test_ref`. Limit, stated plainly:
-   it proves the suite passed at that commit, not that the named test exercises its
-   criterion; that needs a fail-before/pass-after check, which is not built yet.
+   failure. `start_task` records the commit HEAD pointed at when the task was claimed
+   (migration 0007, read by the server, never supplied by the agent), and two more checks
+   run from it. **Fail-before proof:** the named test files are copied into a throwaway
+   git worktree at the start commit and run there with `SDD_TEST_FILE_COMMAND`; they must
+   fail there and pass at the gate commit, so a test that asserts nothing is refused.
+   **Scope:** every file changed since the start commit is marked in or out of the task
+   (named test, cited by the task, changed by an earlier task of the spec, or new); an
+   existing test deleted, or history rewritten under the task, is refused in every mode,
+   and other out-of-scope files are refused only under `SDD_SCOPE_MODE=strict`. Only runs
+   that allowed a completion feed the trace matrix's `test_ref`. `GET /api/specs/:id/gate`
+   shows all of it, and the workspace's gate record (`?doc=gate`) renders it. Limits,
+   stated plainly: the proof shows a test depends on the change, not that it matches the
+   criterion's wording; and the worktree links the repository's `node_modules`, so in a
+   monorepo a test importing a sibling workspace package by name sees today's code and can
+   be wrongly refused (`SDD_PROOF=off` for such a repository).
 2. **Evidence-checked brownfield specs.** Every claim an agent makes about existing code
    carries a `file:line` reference that deterministic code verifies. Claims that fail are
    flagged before they reach a document, and the *unverified-claim rate* is reported as a

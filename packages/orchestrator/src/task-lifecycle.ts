@@ -1,16 +1,17 @@
 import {
   IMPLEMENTATION_STATES,
   NotFoundError,
+  ScopeReportSchema,
   type TaskRow as TaskRowView,
   TransitionError,
   ValidationError,
   isImplementationState,
 } from '@agentforge/contract';
-import { type Db, schema } from '@agentforge/db';
+import { type Db, parseJsonColumn, schema } from '@agentforge/db';
 import { and, eq } from 'drizzle-orm';
 import { newCorrelationId } from './logger.ts';
 import { listTasks } from './tasks.ts';
-import type { TestGate, TestRef } from './test-gate.ts';
+import { gateAllows, type GateRun, type TestGate, type TestRef } from './test-gate.ts';
 import { recordTestRunInTx, type TestRunView } from './test-runs.ts';
 import { requireSpec, transitionInTx } from './transition.ts';
 import type { Actor, Tx } from './types.ts';
@@ -49,6 +50,11 @@ export interface StartTaskInput {
   readonly actor: Actor;
   readonly expectedVersion: number;
   readonly correlationId?: string;
+  /**
+   * HEAD of the implementing repository when the task is claimed, if it is a git checkout.
+   * The gate diffs from here for the scope check and runs the fail-before proof here.
+   */
+  readonly startCommit?: string | null;
 }
 
 /**
@@ -121,7 +127,7 @@ export function startTask(db: Db, input: StartTaskInput): TaskRowView {
 
       const startedAt = new Date().toISOString();
       tx.update(schema.tasks)
-        .set({ status: 'in_progress', startedAt })
+        .set({ status: 'in_progress', startedAt, startCommit: input.startCommit ?? null })
         .where(and(eq(schema.tasks.specId, input.specId), eq(schema.tasks.taskKey, input.taskKey)))
         .run();
 
@@ -142,6 +148,58 @@ export function startTask(db: Db, input: StartTaskInput): TaskRowView {
     },
     { behavior: 'immediate' },
   );
+}
+
+/** What the gate needs from the record: where the task began and what it may touch. */
+function gateContext(
+  tx: Tx,
+  specId: string,
+  taskKey: string,
+): { startCommit: string | null; cited: string[]; earlier: string[] } {
+  const row = tx
+    .select({ start: schema.tasks.startCommit })
+    .from(schema.tasks)
+    .where(and(eq(schema.tasks.specId, specId), eq(schema.tasks.taskKey, taskKey)))
+    .all()[0];
+  const task = tasksInTx(tx, specId).find((t) => t.task_key === taskKey);
+  const cited = [...new Set((task?.source_refs ?? []).map((r) => r.file))];
+
+  const earlier = new Set<string>();
+  const runs = tx
+    .select({ task: schema.taskTestRuns.taskKey, scope: schema.taskTestRuns.scopeReport })
+    .from(schema.taskTestRuns)
+    .where(eq(schema.taskTestRuns.specId, specId))
+    .all();
+  for (const r of runs) {
+    if (r.task === taskKey || r.scope === null) continue;
+    const report = parseJsonColumn(ScopeReportSchema, r.scope, 'task_test_runs.scope_report');
+    if (report.blocked) continue;
+    for (const f of report.files) if (f.in_scope && f.change !== 'deleted') earlier.add(f.path);
+  }
+
+  return { startCommit: row?.start ?? null, cited, earlier: [...earlier] };
+}
+
+/** The first reason a run refused a completion, in words an agent can act on. */
+function refusalReason(run: GateRun): string {
+  if (!run.passed) {
+    const exit = run.exitCode === null ? 'did not finish' : `exited ${String(run.exitCode)}`;
+    return (
+      `\`${run.command}\` ${exit} at commit ${run.commit.slice(0, 12)}. Output (tail):\n` +
+      `${run.outputTail}\n`
+    );
+  }
+  if (run.proof !== null && !run.proof.failed_before) {
+    return (
+      `fail-before proof did not hold: ${run.proof.reason ?? 'unknown'}. A test that passes ` +
+      'before the change does not test it; make each named test assert the new behaviour. ' +
+      `Output (tail):\n${run.proof.output_tail}\n`
+    );
+  }
+  const out = (run.scope?.files ?? []).filter((f) => !f.in_scope);
+  return `the change is out of the task's scope (${out
+    .map((f) => `${f.path}: ${f.reason}`)
+    .join('; ')}). Restore those files or release the task.`;
 }
 
 export interface CompleteTaskInput {
@@ -289,7 +347,14 @@ export function completeTask(db: Db, input: CompleteTaskInput): CompleteTaskResu
 
   // Throws on a request that cannot be checked (wrong commit, dirty tree, missing test
   // file); returns a failed run when the tests ran and failed.
-  const run = input.gate.verify({ commit: input.commit, tests: input.tests });
+  const context = db.transaction((tx) => gateContext(tx, input.specId, input.taskKey));
+  const run = input.gate.verify({
+    commit: input.commit,
+    tests: input.tests,
+    startCommit: context.startCommit,
+    citedFiles: context.cited,
+    earlierFiles: context.earlier,
+  });
 
   const outcome = db.transaction(
     (tx): CompleteTaskResult => {
@@ -309,9 +374,11 @@ export function completeTask(db: Db, input: CompleteTaskInput): CompleteTaskResu
         tests: input.tests,
         requestedBy: input.actor.id,
         correlationId,
+        scope: run.scope,
+        proof: run.proof,
       });
 
-      if (!run.passed) {
+      if (!gateAllows(run)) {
         // Committed so the failed run stays on the record; the refusal is thrown below.
         return { task, specCompleted: false, remaining: -1, testRun };
       }
@@ -361,15 +428,10 @@ export function completeTask(db: Db, input: CompleteTaskInput): CompleteTaskResu
     { behavior: 'immediate' },
   );
 
-  if (outcome.testRun !== null && !outcome.testRun.passed) {
-    const exit =
-      outcome.testRun.exit_code === null
-        ? 'did not finish'
-        : `exited ${String(outcome.testRun.exit_code)}`;
+  if (outcome.testRun !== null && !gateAllows(run)) {
     throw new TransitionError(
       'PRECONDITION_FAILED',
-      `the test gate refused ${input.taskKey}: \`${run.command}\` ${exit} at commit ` +
-        `${run.commit.slice(0, 12)}. The task stays in progress. Output (tail):\n${run.outputTail}`,
+      `the test gate refused ${input.taskKey}: ${refusalReason(run)} The task stays in progress.`,
       {
         spec_id: input.specId,
         task_key: input.taskKey,
@@ -488,7 +550,7 @@ export function releaseTask(db: Db, input: ReleaseTaskInput): TaskRowView {
       }
 
       tx.update(schema.tasks)
-        .set({ status: 'pending', startedAt: null })
+        .set({ status: 'pending', startedAt: null, startCommit: null })
         .where(and(eq(schema.tasks.specId, input.specId), eq(schema.tasks.taskKey, input.taskKey)))
         .run();
 

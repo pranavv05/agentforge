@@ -2,7 +2,12 @@ import { z } from 'zod';
 import { type Db, parseJsonColumn, schema } from '@agentforge/db';
 import { and, asc, eq } from 'drizzle-orm';
 import { newId } from './ids.ts';
-import type { ScopeReport, TestProof } from '@agentforge/contract';
+import {
+  type ScopeReport,
+  ScopeReportSchema,
+  type TestProof,
+  TestProofSchema,
+} from '@agentforge/contract';
 import type { GateRun, TestRef } from './test-gate.ts';
 import type { Tx } from './types.ts';
 
@@ -30,6 +35,8 @@ export interface TestRunView {
   readonly duration_ms: number;
   readonly requested_by: string;
   readonly created_at: string;
+  readonly scope: ScopeReport | null;
+  readonly proof: TestProof | null;
 }
 
 type Row = typeof schema.taskTestRuns.$inferSelect;
@@ -48,6 +55,14 @@ function toView(row: Row): TestRunView {
     duration_ms: row.durationMs,
     requested_by: row.requestedBy,
     created_at: row.createdAt,
+    scope:
+      row.scopeReport === null
+        ? null
+        : parseJsonColumn(ScopeReportSchema, row.scopeReport, 'task_test_runs.scope_report'),
+    proof:
+      row.proof === null
+        ? null
+        : parseJsonColumn(TestProofSchema, row.proof, 'task_test_runs.proof'),
   };
 }
 
@@ -112,14 +127,20 @@ const MAX_TEST_REF = 500;
 /**
  * Test references for the trace matrix, keyed by acceptance-criterion id.
  *
- * Built only from runs that passed, so the matrix's last column means "a test the gate saw
+ * Built only from runs that allowed a completion, so the matrix's last column means "a test the gate saw
  * pass", not "a test the agent mentioned". The latest passing run wins for a criterion.
  * Each value carries the commit it passed at, so the trace says where to look.
  */
 export function testRefsForSpec(db: Db, specId: string): ReadonlyMap<string, string> {
   const refs = new Map<string, string>();
   for (const run of listTestRuns(db, specId)) {
-    if (!run.passed) continue;
+    // Only runs that allowed a completion: a suite can pass while the fail-before proof
+    // or the scope check refused, and that test has not been shown to test anything.
+    const allowed =
+      run.passed &&
+      (run.proof === null || run.proof.failed_before) &&
+      !(run.scope?.blocked ?? false);
+    if (!allowed) continue;
     const at = ` @ ${run.commit_sha.slice(0, 12)}`;
     for (const ref of run.test_refs) {
       const room = MAX_TEST_REF - at.length;

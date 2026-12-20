@@ -250,6 +250,8 @@ const stubGate: TestGate = {
       exitCode: gatePasses ? 0 : 1,
       passed: gatePasses,
       outputTail: gatePasses ? 'Tests 6 passed' : 'FAIL src/billing/gst.test.ts > AC-001',
+      scope: null,
+      proof: null,
       durationMs: 12,
     };
   },
@@ -498,13 +500,17 @@ describe('complete_task', () => {
     expect(stored?.status).toBe('completed');
     expect(stored?.completion_evidence).toBe(EVIDENCE);
 
-    // The agent's arguments reach the gate as given.
+    // The agent's arguments reach the gate as given, and the start commit is the one the
+    // server read from git when the task was claimed, never one the agent supplied.
     expect(gateRequests).toEqual([
       {
         commit: GATE_COMMIT,
         tests: [
           { criterionId: 'AC-001', testRef: 'src/billing/gst.test.ts > covers the criterion' },
         ],
+        startCommit: expect.stringMatching(/^[0-9a-f]{40}$/) as unknown,
+        citedFiles: [],
+        earlierFiles: [],
       },
     ]);
 

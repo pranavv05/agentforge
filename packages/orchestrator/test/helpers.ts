@@ -227,7 +227,12 @@ export interface StubGate extends TestGate {
 export const STUB_COMMIT = 'a'.repeat(40);
 
 export function stubGate(
-  outcome: { passed: boolean; output?: string } = { passed: true },
+  outcome: {
+    passed: boolean;
+    output?: string;
+    scope?: GateRun['scope'];
+    proof?: GateRun['proof'];
+  } = { passed: true },
 ): StubGate {
   const requests: GateRequest[] = [];
   return {
@@ -241,6 +246,8 @@ export function stubGate(
         passed: outcome.passed,
         outputTail: outcome.output ?? (outcome.passed ? 'all tests passed' : 'FAIL gst.test.ts'),
         durationMs: 5,
+        scope: outcome.scope ?? null,
+        proof: outcome.proof ?? null,
       };
     },
   };
