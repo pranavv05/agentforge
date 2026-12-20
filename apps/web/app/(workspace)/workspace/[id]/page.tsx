@@ -11,9 +11,12 @@ import {
   getSpec,
   getSpecGate,
   listArtifactVersions,
+  listAuditEntries,
 } from '@agentforge/orchestrator';
 import {
   APPROVAL_STATE_FOR_ARTIFACT,
+  GetCompliancePackResponseSchema,
+  GetComplianceTraceResponseSchema,
   GetSpecGateResponseSchema,
   isArtifactKind,
   isAwaitingHuman,
@@ -29,6 +32,14 @@ import { ThreadHeader } from '@/components/workspace/thread-header';
 import { StageStepper } from '@/components/workspace/stage-stepper';
 import { GatePane } from '@/components/workspace/gate-panel';
 import { labelFor } from '@/components/workspace/status';
+import { RecordPane } from '@/components/workspace/record-pane';
+import { AuditView } from '@/components/workspace/audit-view';
+import { TraceView } from '@/components/workspace/trace-view';
+import { ErrorNote } from '@/components/workspace/error-note';
+import { presentAuditEntry } from '@/lib/present';
+import { GET as traceRoute } from '@/app/api/specs/[id]/compliance/trace/route';
+import { GET as packRoute } from '@/app/api/compliance/pack/route';
+import { readRoute } from './read-route';
 
 /**
  * One thread.
@@ -75,6 +86,7 @@ export default async function ThreadPage({
   // Which artifact the pane is showing, if any.
   const openKind: ArtifactKind | null = doc !== undefined && isArtifactKind(doc) ? doc : null;
   const showGate = doc === 'gate';
+  const record = doc === 'audit' || doc === 'trace' ? doc : null;
 
   // The same read model `GET /api/specs/:id/gate` serves, parsed with the same schema, so
   // the stage strip and the first paint of the gate record cannot disagree with the route
@@ -140,7 +152,7 @@ export default async function ThreadPage({
     <main
       id="main"
       tabIndex={-1}
-      className={`stage${paneData === null && !showGate ? '' : ' stage--split'}${showGate ? ' stage--gate' : ''}`}
+      className={`stage${paneData === null && !showGate && record === null ? '' : ' stage--split'}${showGate || record !== null ? ' stage--gate' : ''}`}
     >
       <section className="thread" aria-label="Conversation">
         <ThreadHeader
@@ -154,6 +166,7 @@ export default async function ThreadPage({
           gateTasks={gate.tasks.length}
           gateVerified={gate.tasks.filter((task) => task.status === 'completed').length}
           gateOpen={showGate}
+          view={doc ?? null}
         >
           <StageStepper
             specId={id}
@@ -197,6 +210,14 @@ export default async function ThreadPage({
         />
       )}
 
+      {record === 'audit' && (
+        <RecordPane specId={id} name="Audit log">
+          <AuditView entries={listAuditEntries(db, id).map(presentAuditEntry)} />
+        </RecordPane>
+      )}
+
+      {record === 'trace' && <TracePane specId={id} />}
+
       {paneData !== null && !showGate && (
         <DocumentPane
           specId={id}
@@ -215,5 +236,43 @@ export default async function ThreadPage({
         />
       )}
     </main>
+  );
+}
+
+/**
+ * The trace matrix, read through its own route so the page shows exactly what
+ * `GET /api/specs/:id/compliance/trace` serves. The pack's rule titles are read the same
+ * way; without them the matrix still renders, by rule key.
+ */
+async function TracePane({ specId }: { specId: string }) {
+  const [trace, pack] = await Promise.all([
+    readRoute(
+      traceRoute,
+      `/api/specs/${specId}/compliance/trace`,
+      { id: specId },
+      GetComplianceTraceResponseSchema,
+    ),
+    readRoute(packRoute, '/api/compliance/pack', {}, GetCompliancePackResponseSchema),
+  ]);
+
+  const titles = new Map(
+    pack.ok ? pack.data.pack.rules.map((rule) => [rule.key, rule.title] as const) : [],
+  );
+
+  return (
+    <RecordPane specId={specId} name="Trace matrix">
+      {trace.ok ? (
+        <TraceView coverage={trace.data.coverage} ruleTitles={titles} />
+      ) : (
+        <ErrorNote
+          className="pane__error"
+          error={{
+            message: `The trace could not be read (${trace.code}): ${trace.message}`,
+            action: 'reload',
+            reference: null,
+          }}
+        />
+      )}
+    </RecordPane>
   );
 }
