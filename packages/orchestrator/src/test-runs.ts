@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import { type Db, parseJsonColumn, schema } from '@agentforge/db';
-import { and, asc, eq } from 'drizzle-orm';
+import { and, asc, eq, sql } from 'drizzle-orm';
 import { newId } from './ids.ts';
 import {
   type ScopeReport,
@@ -112,13 +112,17 @@ export function listTestRuns(db: Db, specId: string, taskKey?: string): readonly
       ? eq(schema.taskTestRuns.specId, specId)
       : and(eq(schema.taskTestRuns.specId, specId), eq(schema.taskTestRuns.taskKey, taskKey));
 
-  return db
-    .select()
-    .from(schema.taskTestRuns)
-    .where(where)
-    .orderBy(asc(schema.taskTestRuns.createdAt), asc(schema.taskTestRuns.id))
-    .all()
-    .map(toView);
+  return (
+    db
+      .select()
+      .from(schema.taskTestRuns)
+      .where(where)
+      // rowid, not id, breaks a tie: two runs recorded in the same millisecond must still
+      // come back in the order they happened, and ids are not ordered.
+      .orderBy(asc(schema.taskTestRuns.createdAt), asc(sql`rowid`))
+      .all()
+      .map(toView)
+  );
 }
 
 /** The contract allows 500 characters for a trace's test reference. */

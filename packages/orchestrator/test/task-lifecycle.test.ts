@@ -732,3 +732,24 @@ describe('scope and fail-before proof on completeTask', () => {
     expect(gate.requests[0]?.startCommit).toBeNull();
   });
 });
+
+describe('test run ordering', () => {
+  it('returns runs recorded in the same millisecond in the order they happened', () => {
+    const specId = released();
+    claim(specId, 'TASK-001');
+    for (let i = 0; i < 20; i += 1) {
+      try {
+        finish(
+          specId,
+          'TASK-001',
+          EVIDENCE,
+          stubGate({ passed: false, output: `run ${String(i)}` }),
+        );
+      } catch (error) {
+        if (!(error instanceof Error)) throw error;
+      }
+    }
+    const tails = listTestRuns(db, specId, 'TASK-001').map((r) => r.output_tail);
+    expect(tails).toEqual(Array.from({ length: 20 }, (_, i) => `run ${String(i)}`));
+  });
+});
