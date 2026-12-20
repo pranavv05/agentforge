@@ -2698,6 +2698,7 @@ a.step__hit:hover {
 
 .pane__live {
   display: inline-flex;
+  white-space: nowrap;
   align-items: center;
   gap: 6px;
   margin-inline-start: auto;
@@ -3176,7 +3177,8 @@ a.step__hit:hover {
 }
 
 .decide__go {
-  min-block-size: 2.25rem;
+  min-block-size: 2.5rem;
+  font-weight: 600;
 }
 
 /* Sending a spec back is a decision too, but not the one the screen is built to make
@@ -3570,6 +3572,7 @@ a.step__hit:hover {
 
 .badge {
   display: inline-flex;
+  white-space: nowrap;
   align-items: center;
   gap: 5px;
   flex: none;
