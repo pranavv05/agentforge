@@ -223,3 +223,95 @@ claims were changed.
   the container-query behaviour, the drawer, dark mode and motion are untested by eye. Contrast
   is verified arithmetically from the tokens, not by an audit of rendered pages. The axe audit
   recorded in `CLAUDE.md` predates this redesign and should be re-run.
+
+## Second pass — screens the first pass did not reach
+
+**Status:** branch `ui-polish-2`. Same caveat as the first pass: **not seen in a real
+browser.** Verified by build, tests, and `curl` of every changed page against a seeded
+database (`next start`, signed-in session).
+
+The first pass set the system; this pass held every remaining screen to it and fixed what
+the rewrite left behind. One line per decision.
+
+### Workspace
+
+- **Four classes with no rule** (`ans__error`, `composer__error`, `decide__error`,
+  `msg--agent`) now have rules, and `apps/web/test/class-coverage.test.ts` fails the build
+  on any class a workspace component uses that `workspace.css` does not define. *Why:* a
+  class that matches nothing is valid HTML and CSS, so nothing else would ever catch it.
+- **Composer says why it will not send.** Under the box: "n more characters to send",
+  "Add the repository path to send", or "Enter to send · Shift+Enter for a new line", plus
+  a character count. *Why:* a disabled button with no reason was the first screen's one
+  silent failure. Screen readers get a coarser live line that changes only when the reason
+  does, not on every keystroke.
+- **Send button:** a drawn arrow instead of the `↑` character, a spinner while pending,
+  and the accent kept while pending. *Why:* "accepted, on its way" and "cannot send" are
+  different states and looked identical.
+- **Example requests are labelled cards** ("GST e-invoice", "TDS deduction", "Hinglish
+  request"), three across, text clamped to three lines. *Why:* three long sentences in a
+  column could not be scanned; the label says what each one exercises.
+- **Eyebrow on the empty screen:** "The model proposes. Code decides." with a two-bar mark
+  (grey proposal, green check). *Why:* the product's rule should be on the first screen,
+  and green there is a verdict, not decoration.
+- **Decision controls carry their verdict as a dot** — green approve, amber request
+  changes, red reject — hollow until chosen. *Why:* recording a decision is recording a
+  verdict; only the chosen one is coloured, and the word carries the meaning alone.
+- **The primary button says what it does** ("Approve this version") and the bound hash
+  (first 12) sits under it as its description. *Why:* "bind to this hash" in the button
+  named a hash the reader could not see; voice control needs a short name.
+- **Sending a spec back is a plain button**; only approving gets the accent. *Why:* the
+  accent marks the action the screen exists for, not every action.
+- **Clarifying questions** are numbered, show "n of m answered · sent together", mark the
+  chosen suggestion as pressed, and an unanswered question's node is amber. *Why:* the
+  round submits as one, so progress through it should be visible; amber is "your turn".
+- **Grounding** gains a verdict glyph, a verified/unverified bar, and a glyph on each failed
+  claim. *Why:* principle 2 — every verdict has a shape and a word, not a coloured edge.
+- **Changes view (new):** `?doc=<kind>&v=<n>&changes=1` shows the diff from the previous
+  version, computed on the server with `lib/diff` (the diff route's function), with a
+  Document / Changes switch in the pane head and a "What changed" link on every v2+ card.
+  *Why:* a second version exists because someone asked for changes; rereading sixteen
+  requirements to find two edits is how people approve what they did not check.
+- **The diff is not green and red.** Added lines take the accent wash, removed lines are
+  struck through in grey, and `+`/`−` plus `<ins>`/`<del>` carry it without colour.
+  *Why:* green and red mean code passed or refused something; a model rewriting a
+  sentence is neither.
+- **Accent hover token** `--accent-hover` (both themes, contrast-tested against
+  `--on-accent`). *Why:* accent buttons had no hover state at all.
+- **Error, not-found, loading:** a mono status line ("404 · no such spec", "Display error
+  · nothing was written") and a stage-strip bar in the skeleton. *Why:* the state is said
+  before the headline, and the skeleton now matches the header it stands in for.
+- **Phone:** suggested answers, versions, view switch, hash and card links get 36px
+  targets; the diff drops its two line-number columns and keeps the sign. *Why:* 44px is
+  for primary actions; these are secondary but should not be precision taps.
+- **No change** to the live-run footer, the gate record or the stage strip: audited against
+  this document and already consistent.
+
+### Landing page
+
+- **The hero's picture is the gate refusing**, not a dashboard: Claude Code calls
+  `complete_task`, the tests pass, the fail-before proof fails, completion is refused.
+  *Why:* every AI tool's hero is a dashboard; the moment this product owns is code saying
+  no to an agent.
+- **Its sentences are the workspace's own,** and `apps/web/test/hero.test.ts` computes them
+  from `gate-model.ts` and fails if the hero drifts. *Why:* the picture is only honest
+  while it is the product's actual output.
+- **Nothing added to the copy.** Headline, lead, badge, chips and the marquee are
+  unchanged; the dashboard's figures went with the dashboard. *Why:*
+  `site-claims.test.ts` and the rule that the site claims only what the product backs.
+- **The roaming cursor is gone** (its targets went with the dashboard) and the agent field
+  is indigo and grey, never green. *Why:* stillness, and green is reserved for verified.
+- **Chips keep their text and gain the workspace's tick and cross.** *Why:* the same
+  verdict shapes on both surfaces.
+- **The leftover blue ramp is mapped to indigo and warm neutrals** across both marketing
+  stylesheets and both logos (gradient headline, progress bar, glow, dark cards,
+  blue-grey borders). *Why:* the first pass retuned the tokens but not the literal colours
+  written into rules, so the page still read blue.
+- **Display and section headings at 600** with the workspace's tracking. *Why:* one type
+  voice across both surfaces; 800 read as a different product.
+- **Reduced motion unchanged:** the field, chips and scroll effects stay off.
+
+### Not verified in this pass
+
+Anything visual: no page was seen in a browser, so spacing, the hero composition at each
+breakpoint, the changes view's density and dark mode are unchecked by eye. The axe audit
+in `CLAUDE.md` predates both passes and should be re-run before the demo.
