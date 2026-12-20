@@ -2867,6 +2867,13 @@ a.step__hit:hover {
   letter-spacing: var(--track-tight);
 }
 
+/* The document's own title opens the pane; it needs no rule or space above it. */
+.pane__doc h2:first-child {
+  margin-block-start: 0;
+  padding-block-start: 0;
+  border-block-start: 0;
+}
+
 .pane__doc h3 {
   margin: var(--s-5) 0 0;
   font-size: var(--text-md);

@@ -98,7 +98,7 @@ export function Rail({
 
         {rest.length > 0 && (
           <>
-            {waiting.length > 0 && <p className="rail__section">All threads</p>}
+            {waiting.length > 0 && <p className="rail__section">All specs</p>}
             {rest.map(item)}
           </>
         )}
