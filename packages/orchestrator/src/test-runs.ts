@@ -2,6 +2,7 @@ import { z } from 'zod';
 import { type Db, parseJsonColumn, schema } from '@agentforge/db';
 import { and, asc, eq } from 'drizzle-orm';
 import { newId } from './ids.ts';
+import type { ScopeReport, TestProof } from '@agentforge/contract';
 import type { GateRun, TestRef } from './test-gate.ts';
 import type { Tx } from './types.ts';
 
@@ -57,6 +58,10 @@ export interface RecordTestRunInput {
   readonly tests: readonly TestRef[];
   readonly requestedBy: string;
   readonly correlationId: string;
+  /** What changed between the task's start commit and the gate commit (migration 0007). */
+  readonly scope?: ScopeReport | null;
+  /** The named tests run against the start commit (migration 0007). */
+  readonly proof?: TestProof | null;
 }
 
 /** Inserts one run inside the caller's transaction. */
@@ -77,6 +82,9 @@ export function recordTestRunInTx(tx: Tx, input: RecordTestRunInput): TestRunVie
     requestedBy: input.requestedBy,
     correlationId: input.correlationId,
     createdAt: new Date().toISOString(),
+    scopeReport:
+      input.scope === undefined || input.scope === null ? null : JSON.stringify(input.scope),
+    proof: input.proof === undefined || input.proof === null ? null : JSON.stringify(input.proof),
   };
   tx.insert(schema.taskTestRuns).values(row).run();
   return toView(row);

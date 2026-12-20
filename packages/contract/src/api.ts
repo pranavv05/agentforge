@@ -5,6 +5,7 @@ import {
   RETRIEVAL_STRATEGY_NAMES,
   SPEC_MODES,
   SPEC_STATES,
+  TASK_STATUSES,
 } from './states.ts';
 import {
   ApprovalSchema,
@@ -262,6 +263,99 @@ export const CompleteTaskRequestSchema = z.strictObject({
 });
 
 // --------------------------------------------------------------------------
+// The gate: what the code decided about each task
+// --------------------------------------------------------------------------
+
+/** One changed file and whether the scope check counted it inside the task. */
+export const ScopeFileSchema = z.strictObject({
+  path: z.string().min(1),
+  change: z.enum(['added', 'modified', 'deleted', 'renamed']),
+  in_scope: z.boolean(),
+  /** Why the file was counted in or out, in plain words. */
+  reason: z.string(),
+});
+
+/** The diff between the commit a task was claimed at and the commit it closed on. */
+export const ScopeReportSchema = z.strictObject({
+  start_commit: z.string().length(40),
+  files: z.array(ScopeFileSchema),
+  /** True when the report alone refused the completion. */
+  blocked: z.boolean(),
+  /** `warn` records out-of-scope files; `strict` refuses them. */
+  mode: z.enum(['warn', 'strict']),
+});
+
+/** Fail-before: the named tests, run against the code as it was when the task started. */
+export const TestProofSchema = z.strictObject({
+  start_commit: z.string().length(40),
+  command: z.string(),
+  exit_code: z.number().int().nullable(),
+  /** True when the tests failed before the change, which is what proves they test it. */
+  failed_before: z.boolean(),
+  output_tail: z.string(),
+});
+
+export type ScopeReport = z.infer<typeof ScopeReportSchema>;
+export type ScopeFile = z.infer<typeof ScopeFileSchema>;
+export type TestProof = z.infer<typeof TestProofSchema>;
+
+export const GateRunSchema = z.strictObject({
+  id: EntityIdSchema,
+  task_key: TaskIdSchema,
+  commit_sha: z.string().length(40),
+  command: z.string(),
+  exit_code: z.number().int().nullable(),
+  passed: z.boolean(),
+  duration_ms: z.number().int().nonnegative(),
+  test_refs: z.array(z.strictObject({ criterion_id: z.string(), test_ref: z.string() })),
+  output_tail: z.string(),
+  requested_by: z.string(),
+  created_at: z.iso.datetime(),
+  scope: ScopeReportSchema.nullable(),
+  proof: TestProofSchema.nullable(),
+});
+
+export type GateRunView = z.infer<typeof GateRunSchema>;
+
+export const GATE_STAGES = [
+  'context',
+  'requirements',
+  'design',
+  'tasks',
+  'implement',
+  'verified',
+] as const;
+
+export const GateStageSchema = z.strictObject({
+  key: z.enum(GATE_STAGES),
+  label: z.string(),
+  state: z.enum(['done', 'current', 'upcoming', 'skipped', 'failed']),
+  /** Who signed this stage off, from the approvals record. Null when nobody needed to. */
+  approved_by: z.string().nullable(),
+  approved_at: z.iso.datetime().nullable(),
+  /** The content hash the approval is bound to, when there is one. */
+  content_hash: z.string().nullable(),
+});
+
+export const GateTaskSchema = z.strictObject({
+  task_key: TaskIdSchema,
+  title: z.string(),
+  status: z.enum(TASK_STATUSES),
+  verifies: z.array(z.string()),
+  start_commit: z.string().length(40).nullable(),
+  runs: z.array(GateRunSchema),
+});
+
+export const GetSpecGateResponseSchema = z.strictObject({
+  spec_id: EntityIdSchema,
+  status: z.enum(SPEC_STATES),
+  stages: z.array(GateStageSchema),
+  tasks: z.array(GateTaskSchema),
+});
+
+export type GetSpecGateResponse = z.infer<typeof GetSpecGateResponseSchema>;
+
+// --------------------------------------------------------------------------
 // Server-sent events
 // --------------------------------------------------------------------------
 
@@ -319,6 +413,7 @@ export const ROUTES = {
   getAudit: { method: 'GET', path: '/api/specs/:id/audit' },
   getCost: { method: 'GET', path: '/api/specs/:id/cost' },
   listTasks: { method: 'GET', path: '/api/specs/:id/tasks' },
+  getGate: { method: 'GET', path: '/api/specs/:id/gate' },
   getCompliancePack: { method: 'GET', path: '/api/compliance/pack' },
   getComplianceTrace: { method: 'GET', path: '/api/specs/:id/compliance/trace' },
   stream: { method: 'GET', path: '/api/specs/:id/stream' },

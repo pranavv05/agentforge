@@ -251,6 +251,7 @@ are strict Zod objects; mutating requests carry `expected_version`, and approval
 | `POST /api/specs/:id/design/draft`           | Design Agent                           |
 | `POST /api/specs/:id/tasks/generate`         | Task Agent                             |
 | `GET /api/specs/:id/tasks`                   | task rows                              |
+| `GET /api/specs/:id/gate`                    | stage strip and every test-gate run    |
 | `GET /api/specs/:id/artifacts/:kind`         | an artifact, optionally `?version=`    |
 | `GET /api/specs/:id/artifacts/:kind/diff`    | diff between two versions              |
 | `POST /api/specs/:id/artifacts/:kind/decide` | approve, reject or request changes     |

@@ -206,6 +206,8 @@ export const tasks = sqliteTable(
     startedAt: text('started_at'),
     completedAt: text('completed_at'),
     createdAt: text('created_at').notNull(),
+    /** HEAD when the task was claimed (migration 0007); the base for scope and proof. */
+    startCommit: text('start_commit'),
   },
   (t) => [
     uniqueIndex('uq_tasks_spec_key').on(t.specId, t.taskKey),
@@ -321,6 +323,10 @@ export const taskTestRuns = sqliteTable(
     requestedBy: text('requested_by').notNull(),
     correlationId: text('correlation_id'),
     createdAt: text('created_at').notNull(),
+    /** JSON scope report (migration 0007); null without a start commit. */
+    scopeReport: text('scope_report'),
+    /** JSON fail-before proof (migration 0007); null without a start commit. */
+    proof: text('proof'),
   },
   (t) => [index('idx_task_test_runs_spec').on(t.specId, t.taskKey)],
 );
