@@ -2,7 +2,7 @@ import type { Metadata } from 'next';
 import { getDb } from '@agentforge/db';
 import { listSpecs } from '@agentforge/orchestrator';
 import { Composer } from '@/components/workspace/composer';
-import { ExamplePrompts } from '@/components/workspace/example-prompts';
+import { ExamplePrompts, type Example } from '@/components/workspace/example-prompts';
 
 export const metadata: Metadata = {
   title: 'New spec',
@@ -23,10 +23,19 @@ export const metadata: Metadata = {
  * as soon as there is a thread, because after that it is clutter.
  */
 
-const EXAMPLES: readonly string[] = [
-  'Export a finalised invoice as GST e-invoice JSON, refusing to produce a payload when a mandatory field is missing.',
-  'Deduct TDS at the Section 393 rate when paying a vendor, and record the payment code used.',
-  'Humein chahiye ki har financial year ka apna gap-free invoice numbering series ho.',
+const EXAMPLES: readonly Example[] = [
+  {
+    label: 'GST e-invoice',
+    text: 'Export a finalised invoice as GST e-invoice JSON, refusing to produce a payload when a mandatory field is missing.',
+  },
+  {
+    label: 'TDS deduction',
+    text: 'Deduct TDS at the Section 393 rate when paying a vendor, and record the payment code used.',
+  },
+  {
+    label: 'Hinglish request',
+    text: 'Humein chahiye ki har financial year ka apna gap-free invoice numbering series ho.',
+  },
 ];
 
 const STEPS: readonly { readonly title: string; readonly body: string }[] = [
@@ -52,6 +61,10 @@ export default function NewThreadPage() {
     <main id="main" tabIndex={-1} className="stage">
       <div className="empty">
         <div className="empty__inner">
+          <p className="empty__eyebrow">
+            <span className="empty__mark" aria-hidden="true" />
+            The model proposes. Code decides.
+          </p>
           <h1 className="empty__title">What do you want to build?</h1>
           <p className="empty__lede">
             Describe it in plain prose. The Requirement Agent turns it into EARS statements with

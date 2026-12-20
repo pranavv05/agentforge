@@ -17,6 +17,7 @@ const config: NextConfig = {
     '@agentforge/llm',
     '@agentforge/compliance',
     '@agentforge/context-agent',
+    '@agentforge/mcp-server',
   ],
   serverExternalPackages: ['better-sqlite3', 'pino'],
   // Linting is a separate CI step over the whole monorepo with one shared config.

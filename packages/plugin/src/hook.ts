@@ -30,6 +30,7 @@ import Database from 'better-sqlite3';
 import { existsSync, readFileSync } from 'node:fs';
 import { isAbsolute, join, resolve } from 'node:path';
 import { bashWriteReason } from './bash-writes.ts';
+import { readSessionConfig } from './session-config.ts';
 
 /**
  * The states in which editing files is permitted.
@@ -129,10 +130,11 @@ function isUnexpandedPlaceholder(value: string): boolean {
 /** The database path, resolved the same way the application resolves it. */
 function resolveDbPath(cwd: string): string {
   const fromEnv = process.env['SDD_DB_PATH']?.trim();
+  // Environment first, then the repository's .sdd/config.json written by `npm run connect`.
   const usable =
     fromEnv !== undefined && fromEnv.length > 0 && !isUnexpandedPlaceholder(fromEnv)
       ? fromEnv
-      : './data/agentforge.db';
+      : (readSessionConfig(cwd).db_path ?? './data/agentforge.db');
   return isAbsolute(usable) ? usable : resolve(cwd, usable);
 }
 

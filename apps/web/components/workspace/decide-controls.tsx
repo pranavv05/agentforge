@@ -21,18 +21,40 @@ import { createClient, type ApprovalDecision } from '@agentforge/contract';
 
 const client = createClient();
 
-const DECISIONS: readonly { value: ApprovalDecision; label: string; hint: string }[] = [
+/**
+ * Each decision with the verdict it records. The tone is the one place colour appears on
+ * these controls, as a dot beside the word, because recording a decision is recording a
+ * verdict; the words carry the meaning on their own.
+ */
+const DECISIONS: readonly {
+  value: ApprovalDecision;
+  label: string;
+  /** What the primary button says when this decision is selected. */
+  action: string;
+  hint: string;
+  tone: 'pass' | 'warn' | 'fail';
+}[] = [
   {
     value: 'approve',
     label: 'Approve',
+    action: 'Approve this version',
     hint: 'Binds your account and this hash into the audit log, permanently.',
+    tone: 'pass',
   },
   {
     value: 'request_changes',
     label: 'Request changes',
+    action: 'Request changes',
     hint: 'Returns the spec to drafting so the agent can revise it.',
+    tone: 'warn',
   },
-  { value: 'reject', label: 'Reject', hint: 'Returns the spec to drafting and records it.' },
+  {
+    value: 'reject',
+    label: 'Reject',
+    action: 'Reject this version',
+    hint: 'Returns the spec to drafting and records it.',
+    tone: 'fail',
+  },
 ];
 
 export function DecideControls({
@@ -48,6 +70,7 @@ export function DecideControls({
 }) {
   const router = useRouter();
   const commentId = useId();
+  const hashNoteId = useId();
 
   const [decision, setDecision] = useState<ApprovalDecision>('approve');
   const [comment, setComment] = useState('');
@@ -89,7 +112,7 @@ export function DecideControls({
       <div className="decide__row" role="group" aria-label="Decision">
         {DECISIONS.map((item) => (
           <button
-            className={`decide__opt${decision === item.value ? ' is-on' : ''}`}
+            className={`decide__opt decide__opt--${item.tone}${decision === item.value ? ' is-on' : ''}`}
             key={item.value}
             type="button"
             aria-pressed={decision === item.value}
@@ -97,6 +120,7 @@ export function DecideControls({
               setDecision(item.value);
             }}
           >
+            <span className="decide__dot" aria-hidden="true" />
             {item.label}
           </button>
         ))}
@@ -131,15 +155,22 @@ export function DecideControls({
       )}
 
       <button
-        className="decide__go"
+        className={`decide__go${decision === 'approve' ? '' : ' decide__go--quiet'}`}
         type="button"
         disabled={pending}
+        aria-describedby={hashNoteId}
         onClick={() => {
           void submit();
         }}
       >
-        {pending ? 'Recording…' : `${selected?.label ?? 'Submit'} — bind to this hash`}
+        {pending ? 'Recording…' : (selected?.action ?? 'Submit')}
       </button>
+      {/* What the press binds, on screen beside the button rather than inside its name:
+          the name stays short for voice control, and the hash is read as its description. */}
+      <p className="decide__binds" id={hashNoteId}>
+        Binds to <code>{contentHash.slice(0, 12)}</code>
+        <span className="visually-hidden">, the first twelve characters of the content hash</span>
+      </p>
     </section>
   );
 }

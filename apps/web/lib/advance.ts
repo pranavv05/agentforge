@@ -1,4 +1,5 @@
-import type { SpecState } from '@agentforge/contract';
+import { type SpecState, UpstreamError } from '@agentforge/contract';
+import { cassetteMode, hasCredentials } from '@agentforge/llm';
 import type { Db } from '@agentforge/db';
 import { nextStates, transition, type SpecRow } from '@agentforge/orchestrator';
 
@@ -85,6 +86,17 @@ export function advanceTo(
   // an edge the state machine does not have.
   if (!allowed || !nextStates(spec.status).includes(target)) {
     return { spec, moved: false };
+  }
+
+  // Every working state runs a model. Without a key the run would fail one line later and
+  // leave the spec parked in the working state; refusing here leaves it exactly where the
+  // person was, with a message that says what to set. Replayed recordings need no key.
+  if (cassetteMode() !== 'replay' && !hasCredentials()) {
+    throw new UpstreamError(
+      'no model key is configured, so this step cannot run. Set ANTHROPIC_API_KEY or ' +
+        'OPENROUTER_API_KEY in .env and restart the server. Nothing was changed.',
+      { details: { stage: target, spec_id: spec.id } },
+    );
   }
 
   const result = transition(db, {

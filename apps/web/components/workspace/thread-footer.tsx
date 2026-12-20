@@ -158,7 +158,7 @@ function restingNote(status: SpecState): string {
     return 'Open the document to approve, request changes, or reject.';
   }
   if (status === 'READY_FOR_IMPLEMENTATION' || status === 'IMPLEMENTING') {
-    return 'Released. Claude Code can now claim tasks through the MCP server, and the PreToolUse hook permits edits.';
+    return 'Released. Open the gate record for the one command that hands this spec to Claude Code.';
   }
   if (status === 'DONE') return 'This spec is complete.';
   if (status === 'FAILED') return 'This run failed. Check the thread for the last step.';

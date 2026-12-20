@@ -18,6 +18,7 @@ export default function SpecNotFound() {
     <main id="main" tabIndex={-1} className="stage">
       <div className="empty">
         <div className="empty__inner">
+          <p className="empty__code">404 · no such spec</p>
           <h1 className="empty__title">We can’t find that spec</h1>
           <p className="empty__lede">
             The link may be wrong, or the spec may have been removed. Your other threads are in the

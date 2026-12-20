@@ -14,22 +14,37 @@
 
 export const PREFILL_EVENT = 'agentforge:prefill';
 
-export function ExamplePrompts({ examples }: { examples: readonly string[] }) {
+export interface Example {
+  /** A few words naming what the request exercises, so the list can be scanned. */
+  readonly label: string;
+  /** The request itself, exactly as it goes into the composer. */
+  readonly text: string;
+}
+
+export function ExamplePrompts({ examples }: { examples: readonly Example[] }) {
   return (
-    <ul className="empty__examples" aria-label="Example requests">
-      {examples.map((example) => (
-        <li key={example}>
-          <button
-            className="empty__example"
-            type="button"
-            onClick={() => {
-              window.dispatchEvent(new CustomEvent<string>(PREFILL_EVENT, { detail: example }));
-            }}
-          >
-            {example}
-          </button>
-        </li>
-      ))}
-    </ul>
+    <div className="examples">
+      <p className="examples__title" aria-hidden="true">
+        Or start from an example
+      </p>
+      <ul className="examples__list" aria-label="Example requests">
+        {examples.map((example) => (
+          <li key={example.text}>
+            <button
+              className="examples__item"
+              type="button"
+              onClick={() => {
+                window.dispatchEvent(
+                  new CustomEvent<string>(PREFILL_EVENT, { detail: example.text }),
+                );
+              }}
+            >
+              <span className="examples__label">{example.label}</span>
+              <span className="examples__text">{example.text}</span>
+            </button>
+          </li>
+        ))}
+      </ul>
+    </div>
   );
 }

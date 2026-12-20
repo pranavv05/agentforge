@@ -17,8 +17,8 @@ export function LogoMark({ size = 30 }: { size?: number }) {
     >
       <defs>
         <linearGradient id={`${id}b`} x1="0" y1="0" x2="1" y2="1">
-          <stop offset="0" stopColor="#2f6fe4" />
-          <stop offset="1" stopColor="#8b7bff" />
+          <stop offset="0" stopColor="#5145d8" />
+          <stop offset="1" stopColor="#8f88ff" />
         </linearGradient>
         <linearGradient id={`${id}s`} x1="0" y1="0" x2="0" y2="1">
           <stop offset="0" stopColor="#fff" stopOpacity=".28" />
@@ -59,7 +59,7 @@ export function LogoMark({ size = 30 }: { size?: number }) {
         strokeWidth="1.2"
       />
       <circle className="lg-dot" cx="20" cy="10.5" r="3" fill="#fff" />
-      <circle cx="20" cy="10.5" r="1.3" fill="#2f6fe4" />
+      <circle cx="20" cy="10.5" r="1.3" fill="#5145d8" />
     </svg>
   );
 }

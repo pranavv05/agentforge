@@ -115,7 +115,14 @@ export {
 export {
   DEFAULT_TEST_TIMEOUT_MS,
   assertSafeTestPath,
+  buildScopeReport,
   createGitTestGate,
+  defaultFileCommand,
+  gateAllows,
+  isTestPath,
+  findSecret,
+  runFailBeforeProof,
+  scanAddedSecrets,
   testFileOf,
   type GateRequest,
   type GateRun,
@@ -136,3 +143,5 @@ export { headArtifact, runGuards, type GuardContext } from './guards.ts';
 export { newId, type IdPrefix } from './ids.ts';
 export { logger, newCorrelationId, runLogger } from './logger.ts';
 export type { Actor, ArtifactRow, SpecRow, Tx } from './types.ts';
+
+export { getSpecGate } from './gate-view.ts';

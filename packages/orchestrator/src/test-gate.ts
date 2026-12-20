@@ -1,6 +1,14 @@
 import { spawnSync, execFileSync } from 'node:child_process';
-import { isAbsolute, posix, relative } from 'node:path';
-import { ValidationError } from '@agentforge/contract';
+import { existsSync, mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { dirname, isAbsolute, join, posix, relative } from 'node:path';
+import {
+  type ScopeFile,
+  type ScopeReport,
+  type SecretFinding,
+  type TestProof,
+  ValidationError,
+} from '@agentforge/contract';
 
 /**
  * The test gate: a task is complete only when the repository's tests pass on the commit
@@ -19,10 +27,18 @@ import { ValidationError } from '@agentforge/contract';
  * test command exited 0; and every acceptance criterion the task verifies was mapped by
  * the agent to a test file that exists in that commit.
  *
- * Does not prove: that the named test actually exercises its criterion. A test file can
- * exist and pass while asserting nothing about the criterion. Closing that needs a
- * fail-before/pass-after check (run the named test on the parent commit and require it to
- * fail), which is the next step and is deliberately not claimed here.
+ * When the task's start commit is known (recorded by `start_task`), two more checks run:
+ *
+ * - **Fail-before proof.** The named test files are copied into a throwaway worktree at the
+ *   start commit and run there. They must fail, and then pass at the gate commit. A test
+ *   that already passed before the change does not test the change, however green it is.
+ * - **Scope.** Every file changed between the start commit and the gate commit is marked in
+ *   or out of the task. Deleting an existing test, or rewriting history under the task, is
+ *   always refused; out-of-scope files are recorded, and refused only in `strict` mode.
+ *
+ * Does not prove: that a test which fails before and passes after checks the *right*
+ * thing. It proves the test depends on the change; whether it matches the criterion's
+ * wording is still the reviewer's call.
  */
 
 /** One acceptance criterion and the test the agent says covers it. */
@@ -45,12 +61,34 @@ export interface GateRun {
   readonly passed: boolean;
   readonly outputTail: string;
   readonly durationMs: number;
+  /** Null when no start commit was recorded for the task. */
+  readonly scope: ScopeReport | null;
+  /** Null when no start commit was recorded, the proof is off, or the suite failed. */
+  readonly proof: TestProof | null;
+  /** Credential-shaped strings in the lines the task added. Null without a start commit. */
+  readonly secrets: readonly SecretFinding[] | null;
+}
+
+/** True when the run allows the completion: suite green, proof held, scope not blocked. */
+export function gateAllows(run: GateRun): boolean {
+  return (
+    run.passed &&
+    (run.proof === null || run.proof.failed_before) &&
+    !(run.scope?.blocked ?? false) &&
+    (run.secrets?.length ?? 0) === 0
+  );
 }
 
 export interface GateRequest {
   /** The commit the agent says holds its work: a full hash or an abbreviation of HEAD. */
   readonly commit: string;
   readonly tests: readonly TestRef[];
+  /** HEAD when the task was claimed. Without it, scope and proof are not checked. */
+  readonly startCommit?: string | null;
+  /** Files the task cites in its source references; changing these is in scope. */
+  readonly citedFiles?: readonly string[];
+  /** Files earlier tasks of the same spec changed in scope; building on them is in scope. */
+  readonly earlierFiles?: readonly string[];
 }
 
 /**
@@ -83,6 +121,15 @@ export interface GitTestGateOptions {
    * Anything outside the repository is dropped.
    */
   readonly ignorePaths?: readonly string[];
+  /** `warn` (default) records out-of-scope files; `strict` refuses them. */
+  readonly scopeMode?: 'warn' | 'strict';
+  /** Run the fail-before proof when a start commit is known. Default true. */
+  readonly proof?: boolean;
+  /**
+   * The command that runs only some test files, with `{files}` where they go. Defaults to
+   * `<command> -- {files}` for `npm test`/`npm run test`, else `<command> {files}`.
+   */
+  readonly fileCommand?: string;
 }
 
 export const DEFAULT_TEST_TIMEOUT_MS = 10 * 60 * 1000;
@@ -169,6 +216,317 @@ function tail(text: string): string {
   return text.length <= OUTPUT_TAIL_CHARS ? text : `…${text.slice(-OUTPUT_TAIL_CHARS)}`;
 }
 
+/** A file name that looks like a test, by the conventions of the common runners. */
+export function isTestPath(path: string): boolean {
+  return (
+    /(^|\/)(test|tests|__tests__|spec)\//.test(path) ||
+    /\.(test|spec)\.[A-Za-z0-9]+$/.test(path) ||
+    /(^|\/)test_[^/]+\.py$/.test(path)
+  );
+}
+
+/** Quotes one argument for a POSIX shell. Paths come from the agent, so never trust them. */
+function shellQuote(value: string): string {
+  return `'${value.split("'").join(`'\\''`)}'`;
+}
+
+/** The default way to run only some test files, derived from the suite command. */
+export function defaultFileCommand(command: string): string {
+  const trimmed = command.trim();
+  if (trimmed.includes('{files}')) return trimmed;
+  return /^(npm|pnpm|yarn)\s+(run\s+)?test\b/.test(trimmed) && !/\s--(\s|$)/.test(trimmed)
+    ? `${trimmed} -- {files}`
+    : `${trimmed} {files}`;
+}
+
+function isCommit(repoDir: string, ref: string): boolean {
+  return (
+    spawnSync('git', ['cat-file', '-e', `${ref}^{commit}`], { cwd: repoDir, stdio: 'ignore' })
+      .status === 0
+  );
+}
+
+function isAncestor(repoDir: string, ancestor: string, descendant: string): boolean {
+  return (
+    spawnSync('git', ['merge-base', '--is-ancestor', ancestor, descendant], {
+      cwd: repoDir,
+      stdio: 'ignore',
+    }).status === 0
+  );
+}
+
+interface ScopeInput {
+  readonly start: string;
+  readonly head: string;
+  readonly tests: readonly TestRef[];
+  readonly cited: readonly string[];
+  readonly earlier: readonly string[];
+  readonly ignore: readonly string[];
+  readonly mode: 'warn' | 'strict';
+}
+
+/**
+ * Every file changed between the task's start and the gate commit, each marked in or out.
+ *
+ * In scope: a test file named for a criterion, a file the task cites, a file an earlier
+ * task of the same spec changed, and any new file. Out of scope: an existing file the task
+ * never mentioned. Always blocking, whatever the mode: an existing test file deleted or
+ * renamed away, because removing a test is the cheapest way to make a suite pass.
+ */
+export function buildScopeReport(repoDir: string, input: ScopeInput): ScopeReport {
+  const raw = git(repoDir, ['diff', '--name-status', '-z', '-M', input.start, input.head]);
+  const parts = raw.split('\0').filter((p) => p.length > 0);
+  const named = new Set(input.tests.map((t) => testFileOf(t.testRef)));
+  const cited = new Set(input.cited);
+  const earlier = new Set(input.earlier);
+  const files: ScopeFile[] = [];
+  let alwaysBlocked = false;
+
+  const ignored = (path: string): boolean =>
+    input.ignore.some(
+      (prefix) => path === prefix || path.startsWith(prefix.endsWith('/') ? prefix : `${prefix}/`),
+    );
+
+  for (let i = 0; i < parts.length; i += 1) {
+    const status = parts[i] ?? '';
+    const letter = status.charAt(0);
+    let path = parts[i + 1] ?? '';
+    let from: string | null = null;
+    i += 1;
+    if (letter === 'R' || letter === 'C') {
+      from = path;
+      path = parts[i + 1] ?? '';
+      i += 1;
+    }
+    if (path.length === 0 || ignored(path)) continue;
+
+    const change: ScopeFile['change'] =
+      letter === 'A' || letter === 'C'
+        ? 'added'
+        : letter === 'D'
+          ? 'deleted'
+          : letter === 'R'
+            ? 'renamed'
+            : 'modified';
+
+    const removedTest =
+      (change === 'deleted' && isTestPath(path)) ||
+      (change === 'renamed' && from !== null && isTestPath(from) && !isTestPath(path));
+
+    let inScope: boolean;
+    let reason: string;
+    if (removedTest) {
+      inScope = false;
+      reason = 'an existing test was removed; that is refused in every mode';
+      alwaysBlocked = true;
+    } else if (named.has(path)) {
+      inScope = true;
+      reason = 'named as the test for a criterion';
+    } else if (cited.has(path) || (from !== null && cited.has(from))) {
+      inScope = true;
+      reason = 'cited by the task';
+    } else if (earlier.has(path) || (from !== null && earlier.has(from))) {
+      inScope = true;
+      reason = 'changed by an earlier task of this spec';
+    } else if (change === 'added') {
+      inScope = true;
+      reason = 'new file';
+    } else {
+      inScope = false;
+      reason = 'existing file the task does not cite';
+    }
+
+    files.push({ path, change, in_scope: inScope, reason });
+  }
+
+  const outOfScope = files.some((f) => !f.in_scope);
+  return {
+    start_commit: input.start,
+    files,
+    blocked: alwaysBlocked || (input.mode === 'strict' && outOfScope),
+    mode: input.mode,
+  };
+}
+
+/**
+ * Credential shapes, each specific enough that a match is almost never innocent.
+ *
+ * Deliberately no generic "password = ..." rule: test fixtures are full of those, and a
+ * check that cries wolf on every task gets switched off. These are the vendor formats and
+ * key blocks that a real leak looks like.
+ */
+const SECRET_PATTERNS: readonly { kind: string; pattern: RegExp }[] = [
+  {
+    kind: 'private key',
+    pattern: /-----BEGIN (?:RSA |EC |DSA |OPENSSH |PGP |ENCRYPTED )?PRIVATE KEY-----/,
+  },
+  { kind: 'AWS access key id', pattern: /\b(?:AKIA|ASIA)[0-9A-Z]{16}\b/ },
+  { kind: 'GitHub token', pattern: /\bgh[pousr]_[A-Za-z0-9]{36,}\b/ },
+  { kind: 'GitHub fine-grained token', pattern: /\bgithub_pat_[A-Za-z0-9_]{50,}\b/ },
+  { kind: 'Anthropic API key', pattern: /\bsk-ant-[A-Za-z0-9_-]{20,}/ },
+  { kind: 'OpenAI API key', pattern: /\bsk-(?:proj-)?[A-Za-z0-9]{32,}\b/ },
+  { kind: 'Stripe live key', pattern: /\b(?:sk|rk)_live_[0-9A-Za-z]{20,}\b/ },
+  { kind: 'Slack token', pattern: /\bxox[abprs]-[A-Za-z0-9-]{10,}\b/ },
+  { kind: 'Google API key', pattern: /\bAIza[0-9A-Za-z_-]{35}\b/ },
+  { kind: 'Razorpay live key', pattern: /\brzp_live_[0-9A-Za-z]{14,}\b/ },
+];
+
+/** Matches one line against the patterns; the first that fits names the finding. */
+export function findSecret(line: string): { kind: string; match: string } | null {
+  for (const { kind, pattern } of SECRET_PATTERNS) {
+    const found = pattern.exec(line);
+    if (found !== null) return { kind, match: found[0] };
+  }
+  return null;
+}
+
+/**
+ * Scans the lines added between the task's start and the gate commit.
+ *
+ * Reads `git diff -U0` so only added lines are seen, with their new line numbers. The
+ * value is never kept: a finding carries the path, line, kind and the first four
+ * characters, which is enough to find it and not enough to use it.
+ */
+export function scanAddedSecrets(
+  repoDir: string,
+  start: string,
+  head: string,
+  ignore: readonly string[],
+): SecretFinding[] {
+  const diff = git(repoDir, ['diff', '-U0', '--no-color', '--no-ext-diff', start, head]);
+  const findings: SecretFinding[] = [];
+  const ignored = (path: string): boolean =>
+    ignore.some((p) => path === p || path.startsWith(p.endsWith('/') ? p : `${p}/`));
+  let path: string | null = null;
+  let line = 0;
+
+  for (const text of diff.split('\n')) {
+    if (text.startsWith('+++ ')) {
+      const target = text.slice(4);
+      const file = target === '/dev/null' ? null : target.replace(/^b\//, '');
+      path = file !== null && ignored(file) ? null : file;
+      continue;
+    }
+    const hunk = /^@@ -\d+(?:,\d+)? \+(\d+)(?:,\d+)? @@/.exec(text);
+    if (hunk !== null) {
+      line = Number(hunk[1]);
+      continue;
+    }
+    if (path === null || !text.startsWith('+')) continue;
+    const found = findSecret(text.slice(1));
+    if (found !== null) {
+      findings.push({ path, line, kind: found.kind, preview: `${found.match.slice(0, 4)}…` });
+    }
+    line += 1;
+  }
+
+  return findings;
+}
+
+interface ProofInput {
+  readonly start: string;
+  readonly head: string;
+  readonly tests: readonly TestRef[];
+  readonly fileCommand: string;
+  readonly timeoutMs: number;
+}
+
+interface CommandResult {
+  readonly exitCode: number | null;
+  readonly output: string;
+}
+
+function runShell(command: string, cwd: string, timeoutMs: number, commit: string): CommandResult {
+  const result = spawnSync(command, {
+    cwd,
+    shell: true,
+    encoding: 'utf8',
+    timeout: timeoutMs,
+    maxBuffer: 64 * 1024 * 1024,
+    env: { ...process.env, CI: '1', SDD_GATE_COMMIT: commit },
+  });
+  const output = [result.stdout, result.stderr].filter((s) => s.length > 0).join('\n');
+  const killed = result.error !== undefined || result.signal !== null;
+  const note =
+    result.error !== undefined
+      ? `\n[test gate] the command did not complete: ${result.error.message}`
+      : result.signal !== null
+        ? `\n[test gate] the command was killed by ${result.signal}`
+        : '';
+  return { exitCode: killed ? null : result.status, output: `${output}${note}` };
+}
+
+/**
+ * Fail-before, pass-after, for the named test files only.
+ *
+ * The start commit is checked out into a throwaway git worktree, so the developer's own
+ * working tree is never touched. The named test files are copied in from the gate commit
+ * (they are usually new), the repository's `node_modules` is linked in when it exists, and
+ * the file command runs there. It must fail. The same command then runs at the gate commit,
+ * in the repository itself, and must pass — so "failed before" cannot be a broken command.
+ *
+ * Limit, stated plainly: linking `node_modules` means a workspace package imported by name
+ * resolves to the developer's checkout, not the start commit. In a monorepo a test that
+ * imports a sibling package by name can therefore pass "before" and be refused. Set
+ * `SDD_PROOF=off` for such a repository.
+ */
+export function runFailBeforeProof(repoDir: string, input: ProofInput): TestProof {
+  const files = [...new Set(input.tests.map((t) => testFileOf(t.testRef)))];
+  const command = input.fileCommand.split('{files}').join(files.map(shellQuote).join(' '));
+  const scratch = mkdtempSync(join(tmpdir(), 'agentforge-proof-'));
+  const worktree = join(scratch, 'before');
+
+  let before: CommandResult;
+  try {
+    git(repoDir, ['worktree', 'add', '--detach', '--quiet', worktree, input.start]);
+    for (const file of files) {
+      const contents = execFileSync('git', ['show', `${input.head}:${file}`], {
+        cwd: repoDir,
+        stdio: ['ignore', 'pipe', 'pipe'],
+      });
+      const target = join(worktree, file);
+      mkdirSync(dirname(target), { recursive: true });
+      writeFileSync(target, contents);
+    }
+    const modules = join(repoDir, 'node_modules');
+    if (existsSync(modules) && !existsSync(join(worktree, 'node_modules'))) {
+      symlinkSync(modules, join(worktree, 'node_modules'), 'dir');
+    }
+    before = runShell(command, worktree, input.timeoutMs, input.start);
+  } finally {
+    spawnSync('git', ['worktree', 'remove', '--force', worktree], {
+      cwd: repoDir,
+      stdio: 'ignore',
+    });
+    rmSync(scratch, { recursive: true, force: true });
+    spawnSync('git', ['worktree', 'prune'], { cwd: repoDir, stdio: 'ignore' });
+  }
+
+  const after = runShell(command, repoDir, input.timeoutMs, input.head);
+
+  let reason: string | null = null;
+  if (before.exitCode === null) reason = 'the named tests did not finish at the start commit';
+  else if (before.exitCode === 126 || before.exitCode === 127) {
+    reason = `the test command could not run at the start commit (exit ${String(before.exitCode)})`;
+  } else if (before.exitCode === 0) {
+    reason = 'the named tests already passed before the change, so they do not test it';
+  } else if (after.exitCode !== 0) {
+    reason = `the named tests did not pass on their own at the gate commit (exit ${String(after.exitCode)}); check SDD_TEST_FILE_COMMAND`;
+  }
+
+  return {
+    start_commit: input.start,
+    command,
+    exit_code: before.exitCode,
+    after_exit_code: after.exitCode,
+    failed_before: reason === null,
+    reason,
+    output_tail: tail(
+      `--- at start commit ${input.start.slice(0, 12)} ---\n${before.output}\n--- at gate commit ${input.head.slice(0, 12)} ---\n${after.output}`,
+    ),
+  };
+}
+
 /**
  * The real gate: git for the commit and cleanliness, a subprocess for the tests.
  *
@@ -234,26 +592,29 @@ export function createGitTestGate(options: GitTestGateOptions): TestGate {
         }
       }
 
-      const started = Date.now();
-      const result = spawnSync(command, {
-        cwd: repoDir,
-        shell: true,
-        encoding: 'utf8',
-        timeout: timeoutMs,
-        maxBuffer: 64 * 1024 * 1024,
-        env: { ...process.env, CI: '1', SDD_GATE_COMMIT: head },
-      });
-      const durationMs = Date.now() - started;
+      // Checked before the suite runs: a start commit that is gone, or no longer under HEAD,
+      // means the history under the task was rewritten, and nothing after it can be bound.
+      const start = request.startCommit ?? null;
+      if (start !== null) {
+        if (!isCommit(repoDir, start)) {
+          throw new ValidationError(
+            `the commit this task was claimed at, ${start.slice(0, 12)}, is not in this repository`,
+            { start_commit: start },
+          );
+        }
+        if (!isAncestor(repoDir, start, head)) {
+          throw new ValidationError(
+            `the commit this task was claimed at, ${start.slice(0, 12)}, is not an ancestor of ` +
+              `HEAD ${head.slice(0, 12)}: history under the task was rewritten. Release the ` +
+              'task and claim it again from the current HEAD.',
+            { start_commit: start, head },
+          );
+        }
+      }
 
-      const output = [result.stdout, result.stderr].filter((s) => s.length > 0).join('\n');
-      const killed = result.error !== undefined || result.signal !== null;
-      const exitCode = killed ? null : result.status;
-      const note =
-        result.error !== undefined
-          ? `\n[test gate] the command did not complete: ${result.error.message}`
-          : result.signal !== null
-            ? `\n[test gate] the command was killed by ${result.signal}`
-            : '';
+      const started = Date.now();
+      const suite = runShell(command, repoDir, timeoutMs, head);
+      const durationMs = Date.now() - started;
 
       // The run must still describe the commit it was recorded against. A test command that
       // commits, checks out or resets would otherwise produce a pass for different code.
@@ -266,13 +627,41 @@ export function createGitTestGate(options: GitTestGateOptions): TestGate {
         );
       }
 
+      const passed = suite.exitCode === 0;
+      const scope =
+        start === null
+          ? null
+          : buildScopeReport(repoDir, {
+              start,
+              head,
+              tests: request.tests,
+              cited: request.citedFiles ?? [],
+              earlier: request.earlierFiles ?? [],
+              ignore,
+              mode: options.scopeMode ?? 'warn',
+            });
+      const secrets = start === null ? null : scanAddedSecrets(repoDir, start, head, ignore);
+      const proof =
+        start === null || !passed || options.proof === false
+          ? null
+          : runFailBeforeProof(repoDir, {
+              start,
+              head,
+              tests: request.tests,
+              fileCommand: options.fileCommand ?? defaultFileCommand(command),
+              timeoutMs,
+            });
+
       return {
         commit: head,
         command,
-        exitCode,
-        passed: exitCode === 0,
-        outputTail: tail(`${output}${note}`),
+        exitCode: suite.exitCode,
+        passed,
+        outputTail: tail(suite.output),
         durationMs,
+        scope,
+        proof,
+        secrets,
       };
     },
   };

@@ -9,25 +9,33 @@ import {
   getCostSummary,
   getHeadArtifact,
   getSpec,
+  getSpecGate,
   listArtifactVersions,
 } from '@agentforge/orchestrator';
 import {
   APPROVAL_STATE_FOR_ARTIFACT,
+  GetSpecGateResponseSchema,
   isArtifactKind,
+  isAwaitingHuman,
   type ArtifactKind,
 } from '@agentforge/contract';
 import { buildThread } from '@/lib/thread';
+import { diffLines } from '@/lib/diff';
 import { Thread } from '@/components/workspace/thread';
 import { DocumentPane } from '@/components/workspace/document-pane';
 import { ThreadFooter } from '@/components/workspace/thread-footer';
 import { runActivity } from '@/lib/activity';
 import { ThreadHeader } from '@/components/workspace/thread-header';
+import { StageStepper } from '@/components/workspace/stage-stepper';
+import { GatePane } from '@/components/workspace/gate-panel';
+import { labelFor } from '@/components/workspace/status';
 
 /**
  * One thread.
  *
  * The conversation on the left, and — when an artifact is open via `?doc=` — the
- * document pane on the right. Which document is open lives in the URL rather than in
+ * document pane on the right. `?doc=gate` opens the gate record in the same place: what
+ * code decided about each task, which is the other half of the story the documents tell. Which document is open lives in the URL rather than in
  * component state, so a reviewer can link a colleague straight to the thing they want
  * looked at, and the back button does what it should.
  */
@@ -51,10 +59,10 @@ export default async function ThreadPage({
   searchParams,
 }: {
   params: Promise<{ id: string }>;
-  searchParams: Promise<{ doc?: string; v?: string }>;
+  searchParams: Promise<{ doc?: string; v?: string; changes?: string }>;
 }) {
   const { id } = await params;
-  const { doc, v } = await searchParams;
+  const { doc, v, changes } = await searchParams;
 
   const db = getDb();
   const spec = getSpec(db, id);
@@ -66,6 +74,16 @@ export default async function ThreadPage({
 
   // Which artifact the pane is showing, if any.
   const openKind: ArtifactKind | null = doc !== undefined && isArtifactKind(doc) ? doc : null;
+  const showGate = doc === 'gate';
+
+  // The same read model `GET /api/specs/:id/gate` serves, parsed with the same schema, so
+  // the stage strip and the first paint of the gate record cannot disagree with the route
+  // the gate pane then polls.
+  const gate = GetSpecGateResponseSchema.parse(getSpecGate(db, id));
+  const available = new Set<ArtifactKind | 'gate'>(
+    items.flatMap((item) => (item.type === 'artifact' ? [item.kind] : [])),
+  );
+  if (gate.tasks.length > 0) available.add('gate');
 
   const paneData = (() => {
     if (openKind === null) return null;
@@ -86,6 +104,23 @@ export default async function ThreadPage({
     // reviewer that the interface does not know the rules.
     const gateState = APPROVAL_STATE_FOR_ARTIFACT[openKind];
 
+    // The version before this one, diffed only when the reader asked for the changes. The
+    // same pure function the diff route serves, over the stored rendered markdown.
+    const previous =
+      changes === undefined
+        ? undefined
+        : getArtifactVersion(db, id, openKind, artifact.version - 1);
+    const diff =
+      previous === undefined
+        ? null
+        : {
+            fromVersion: previous.version,
+            toVersion: artifact.version,
+            fromHash: previous.contentHash,
+            toHash: artifact.contentHash,
+            hunks: diffLines(previous.contentMd, artifact.contentMd),
+          };
+
     return {
       kind: openKind,
       contentMd: artifact.contentMd,
@@ -97,11 +132,16 @@ export default async function ThreadPage({
       })),
       isHead: artifact.version === head.version,
       atGate: gateState !== null && spec.status === gateState,
+      diff,
     };
   })();
 
   return (
-    <main id="main" tabIndex={-1} className={`stage${paneData === null ? '' : ' stage--split'}`}>
+    <main
+      id="main"
+      tabIndex={-1}
+      className={`stage${paneData === null && !showGate ? '' : ' stage--split'}${showGate ? ' stage--gate' : ''}`}
+    >
       <section className="thread" aria-label="Conversation">
         <ThreadHeader
           title={spec.title}
@@ -110,7 +150,19 @@ export default async function ThreadPage({
           costUsd={cost.total_cost_usd}
           calls={cost.call_count}
           unverifiedRate={evidence.total === 0 ? null : evidence.unverifiedClaimRate}
-        />
+          specId={id}
+          gateTasks={gate.tasks.length}
+          gateVerified={gate.tasks.filter((task) => task.status === 'completed').length}
+          gateOpen={showGate}
+        >
+          <StageStepper
+            specId={id}
+            stages={gate.stages}
+            available={available}
+            awaiting={isAwaitingHuman(spec.status)}
+            currentLabel={labelFor(spec.status)}
+          />
+        </ThreadHeader>
 
         <div className="thread__scroll">
           <Thread
@@ -132,7 +184,20 @@ export default async function ThreadPage({
         />
       </section>
 
-      {paneData !== null && (
+      {showGate && (
+        <GatePane
+          specId={id}
+          initial={gate}
+          live={spec.status === 'IMPLEMENTING' || spec.status === 'READY_FOR_IMPLEMENTATION'}
+          remote={{
+            // Only whether it is on; the token itself never reaches the page.
+            enabled: (process.env['SDD_MCP_TOKEN']?.trim().length ?? 0) >= 32,
+            origin: process.env['BETTER_AUTH_URL'] ?? 'http://localhost:3000',
+          }}
+        />
+      )}
+
+      {paneData !== null && !showGate && (
         <DocumentPane
           specId={id}
           kind={paneData.kind}
@@ -146,6 +211,7 @@ export default async function ThreadPage({
           specStatus={spec.status}
           evidence={openKind === 'context' ? listEvidence(db, id) : []}
           tasks={openKind === 'tasks' ? listTasks(db, id) : []}
+          diff={paneData.diff}
         />
       )}
     </main>

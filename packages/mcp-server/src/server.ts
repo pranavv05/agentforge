@@ -2,6 +2,7 @@ import {
   AcceptanceCriterionIdSchema,
   RequirementsProposalSchema,
   TaskIdSchema,
+  ValidationError,
   isAgentForgeError,
   isImplementationState,
 } from '@agentforge/contract';
@@ -22,6 +23,7 @@ import {
 } from '@agentforge/orchestrator';
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import type { CallToolResult } from '@modelcontextprotocol/sdk/types.js';
+import { spawnSync } from 'node:child_process';
 import { resolve } from 'node:path';
 import { z } from 'zod';
 import { CURRENT_SPEC_FILE, requireSpecId } from './spec-context.ts';
@@ -72,7 +74,13 @@ export interface ServerOptions {
   readonly db?: Db;
   /** Injected by tests; defaults to the resolved session spec. */
   readonly specId?: string;
-  readonly cwd?: string;
+  /**
+   * The implementing repository. Defaults to the process's working directory, which is
+   * right for stdio, where Claude Code starts the server inside the repository. `null`
+   * means no repository is bound (a remote session the server cannot run tests for): the
+   * read tools still work, no start commit is recorded, and `complete_task` is refused.
+   */
+  readonly cwd?: string | null;
   /** Injected by tests; defaults to a git-backed gate over the session's repository. */
   readonly gate?: TestGate;
 }
@@ -95,10 +103,14 @@ function envSetting(name: string): string | undefined {
 export function defaultTestGate(cwd: string = process.cwd()): TestGate {
   const dbPath = resolveDbPath();
   const timeout = Number(envSetting('SDD_TEST_TIMEOUT_MS'));
+  const fileCommand = envSetting('SDD_TEST_FILE_COMMAND');
   return createGitTestGate({
     repoDir: cwd,
     command: envSetting('SDD_TEST_COMMAND') ?? 'npm test',
     ...(Number.isFinite(timeout) && timeout > 0 ? { timeoutMs: timeout } : {}),
+    scopeMode: envSetting('SDD_SCOPE_MODE') === 'strict' ? 'strict' : 'warn',
+    proof: envSetting('SDD_PROOF') !== 'off',
+    ...(fileCommand === undefined ? {} : { fileCommand }),
     ignorePaths: [
       resolve(cwd, CURRENT_SPEC_FILE),
       dbPath,
@@ -109,10 +121,35 @@ export function defaultTestGate(cwd: string = process.cwd()): TestGate {
   });
 }
 
+/**
+ * HEAD of the session's repository, or null outside a git checkout.
+ *
+ * Recorded when a task is claimed, so the gate can later diff from it (scope) and run the
+ * named tests against it (fail-before proof). Read by the server, never taken from the
+ * agent: the agent does not get to say where its own change began.
+ */
+export function currentHead(cwd: string): string | null {
+  const result = spawnSync('git', ['rev-parse', 'HEAD'], { cwd, encoding: 'utf8' });
+  const head = result.status === 0 ? result.stdout.trim() : '';
+  return /^[0-9a-f]{40}$/.test(head) ? head : null;
+}
+
 export function createSddServer(options: ServerOptions = {}): McpServer {
   const db = (): Db => options.db ?? getDb();
-  const specId = (): string => options.specId ?? requireSpecId(options.cwd);
-  const gate = (): TestGate => options.gate ?? defaultTestGate(options.cwd);
+  const repoDir = options.cwd === undefined ? process.cwd() : options.cwd;
+  const specId = (): string => options.specId ?? requireSpecId(repoDir ?? process.cwd());
+  const gate = (): TestGate => {
+    if (options.gate !== undefined) return options.gate;
+    if (repoDir === null) {
+      throw new ValidationError(
+        'this MCP session has no repository bound, so the test gate cannot run here. ' +
+          'Complete the task from a session started in the repository (npm run connect), ' +
+          'or ask the server operator to list the repository in SDD_MCP_REPOS.',
+        {},
+      );
+    }
+    return defaultTestGate(repoDir);
+  };
 
   const server = new McpServer({
     name: 'agentforge-sdd',
@@ -215,6 +252,7 @@ export function createSddServer(options: ServerOptions = {}): McpServer {
           taskKey: task_key,
           actor: AGENT,
           expectedVersion: spec.version,
+          startCommit: repoDir === null ? null : currentHead(repoDir),
         });
 
         return {
@@ -236,9 +274,11 @@ export function createSddServer(options: ServerOptions = {}): McpServer {
         'change. Then pass that commit hash and, for every acceptance criterion the task ' +
         'verifies (see start_task), the test that covers it. The orchestrator checks the ' +
         'commit is HEAD and the working tree is clean, checks each named test file exists in ' +
-        'that commit, runs the repository test command, and records the result. If the tests ' +
-        'fail, the task stays in progress and the failing output is returned: fix the code, ' +
-        'commit again and retry. Evidence is still mandatory and is recorded in the audit ' +
+        'that commit, runs the repository test command, and records the result. It then runs ' +
+        'the named tests against the commit the task was claimed at: they must FAIL there and ' +
+        'pass now, which proves they test your change. It also lists every file changed since ' +
+        'the claim; deleting an existing test is always refused. If any check fails, the task ' +
+        'stays in progress and the reason is returned: fix it, commit again and retry. Evidence is still mandatory and is recorded in the audit ' +
         'trail. Completing the last task moves the spec to DONE.',
       inputSchema: {
         task_key: TaskIdSchema.describe('The task being completed, e.g. TASK-001.'),
@@ -302,6 +342,8 @@ export function createSddServer(options: ServerOptions = {}): McpServer {
                   commit: result.testRun.commit_sha,
                   command: result.testRun.command,
                   duration_ms: result.testRun.duration_ms,
+                  proof: result.testRun.proof,
+                  scope: result.testRun.scope,
                 },
           next_hint:
             result.remaining > 0

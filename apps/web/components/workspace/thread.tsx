@@ -79,6 +79,7 @@ export function Thread({
         if (item.type === 'request') {
           return (
             <li className="msg msg--user" key={key}>
+              <span className="msg__node" aria-hidden="true" />
               <div className="msg__who">You</div>
               <div className="msg__body">
                 <p className="msg__text">{item.text}</p>
@@ -118,7 +119,11 @@ export function Thread({
 
         if (item.type === 'question') {
           return (
-            <li className="msg msg--agent" key={key}>
+            <li
+              className={`msg msg--agent msg--ask${item.answer === null ? ' is-open' : ''}`}
+              key={key}
+            >
+              <span className="msg__node" aria-hidden="true" />
               <div className="msg__who">Requirement Agent</div>
               <div className="msg__body">
                 <p className="msg__text">{item.question}</p>
@@ -156,7 +161,8 @@ export function Thread({
           const isOpen = openKind === item.kind;
 
           return (
-            <li className="msg msg--agent" key={key}>
+            <li className="msg msg--agent msg--artifact" key={key}>
+              <span className="msg__node" aria-hidden="true" />
               <div className="msg__who">{item.createdBy}</div>
               <div className="msg__body">
                 <article className={`card${isOpen ? ' is-open' : ''}`}>
@@ -169,6 +175,16 @@ export function Thread({
 
                   <footer className="card__foot">
                     <code className="card__hash">{item.contentHash.slice(0, 12)}</code>
+                    {item.version > 1 && (
+                      // A second version exists because someone asked for changes, and the
+                      // first thing they want to know is whether it made them.
+                      <Link
+                        className="card__changes"
+                        href={`/workspace/${specId}?doc=${item.kind}&v=${String(item.version)}&changes=1`}
+                      >
+                        What changed
+                      </Link>
+                    )}
                     <Link
                       className="card__open"
                       href={`/workspace/${specId}?doc=${item.kind}&v=${String(item.version)}`}
@@ -200,6 +216,10 @@ export function Thread({
                 <span className="work__what">
                   {done ? 'completed' : 'claimed — implementation in progress'}
                   {item.verifies.length > 0 && ` · verifies ${item.verifies.join(', ')}`}
+                  {' · '}
+                  <Link className="work__gate" href={`/workspace/${specId}?doc=gate`}>
+                    Gate record
+                  </Link>
                 </span>
 
                 {item.evidence !== null && item.evidence.length > 0 && (

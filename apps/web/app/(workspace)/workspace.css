@@ -1,16 +1,24 @@
 /*
- * The workspace.
+ * The workspace — "Instrument".
  *
- * A dense three-pane surface: threads, conversation, document. It shares the marketing
- * site's palette and type on purpose — someone who read the landing page and then signed
- * in should arrive somewhere that looks like the same product, and the job here is
- * reading a document closely before binding your name to its hash, which is a
- * paper-like task rather than a terminal one.
+ * A dense three-pane surface: threads, conversation, document or gate record. The visual
+ * system is written for one job: making the deterministic checks visible. The model's
+ * output (documents, activity) is set quietly in neutral greys; the things code decided
+ * (approvals bound to a hash, test-gate runs, scope and fail-before proofs) are the only
+ * places colour appears, and colour there always means a verdict. The full rationale,
+ * with references and the reason for each choice, is in docs/design/ui-redesign.md.
  *
- * Light is the default. Dark is available, because this is also somewhere people sit for
- * an hour at a time, and the tokens below are the only thing that changes between them:
- * every rule in this file is written against a variable, so a theme is a palette and
- * never a second stylesheet.
+ * Rules this file keeps:
+ *
+ * - Every value is a token. A theme is a palette, never a second stylesheet: light and
+ *   dark differ only in the colour block, and `apps/web/test/design-tokens.test.ts`
+ *   checks the two dark blocks agree and that every text token meets WCAG AA on the
+ *   surfaces it is set on.
+ * - Colour is for state. Four verdict hues (pass, fail, warn, none), one accent for
+ *   what can be pressed and what is running, and greys for everything else.
+ * - Monospace marks machine identity: hashes, commits, commands, state names, task keys.
+ * - Stillness by default. Motion only explains a change of state, and none of it runs
+ *   under `prefers-reduced-motion`.
  *
  * Scoped under `.ws` so none of it leaks into the marketing or auth surfaces.
  */
@@ -23,142 +31,214 @@
   font-display: swap;
 }
 
+/* ================================================================ tokens */
+
 .ws {
-  /* Ground and surfaces. Four steps, not two: a sidebar, a thread and a raised card all
-     need to sit apart without a border doing all the work. */
-  --ws-ground: #ffffff;
-  --ws-sunken: #f6f8fb;
-  --ws-surface: #f9fbfd;
-  --ws-raised: #ffffff;
+  /* Surfaces, from the canvas up. The rail sits a step *below* the canvas so navigation
+     recedes and the work area leads. */
+  --bg: #fafaf9;
+  --bg-rail: #f3f3f1;
+  --bg-panel: #ffffff;
+  --bg-raised: #ffffff;
+  --bg-sunken: #f4f4f2;
+  --bg-hover: #eeeeeb;
+  --bg-active: #e7e7e3;
 
-  --ws-ink: #0b1220;
-  --ws-ink-soft: #2a3342;
-  --ws-muted: #5b6575;
-  --ws-faint: #667082;
+  --line: #e5e5e1;
+  --line-2: #d4d4cf;
 
-  --ws-line: #e6ebf2;
-  --ws-line-strong: #d6dde8;
+  /* Text, four steps. fg-3 and fg-4 are the quiet ones and are still AA (4.5:1) on every
+     surface they appear on; the token test holds them to it. */
+  --fg: #17171a;
+  --fg-2: #3d3d44;
+  --fg-3: #5c5c64;
+  --fg-4: #6b6b73;
 
-  --ws-accent: #2563c9;
-  --ws-accent-soft: #7ab1fe;
-  --ws-accent-wash: #eaf3ff;
-  /* The colour of text sitting ON an accent fill. A literal white is wrong in dark,
-     where the accent is light enough that white on it is 3.4:1. */
-  --ws-on-accent: #ffffff;
+  /* The one accent: what can be pressed, what is selected, what is running. */
+  --accent: #5145d8;
+  --accent-hover: #4337c4;
+  --accent-fg: #4a3fcf;
+  --accent-wash: #efeefe;
+  --on-accent: #ffffff;
+  --focus: #7c74ee;
 
-  --ws-ok: #15803d;
-  --ws-ok-wash: #e8f7ee;
-  --ws-warn: #b45309;
-  --ws-warn-wash: #fff4e0;
-  --ws-fail: #b91c1c;
-  --ws-fail-wash: #fdecec;
+  /* Verdicts. Each has a text-safe ink, a wash to sit on, and a line for borders. */
+  --pass: #137a3a;
+  --pass-wash: #eaf6ee;
+  --pass-line: #bfe3cb;
+  --fail: #c0271c;
+  --fail-wash: #fcefed;
+  --fail-line: #f2c4be;
+  --warn: #985000;
+  --warn-wash: #fdf3e1;
+  --warn-line: #efd39f;
+  --none: #7a7a82;
+  /* The stroke drawn on top of a filled verdict glyph. */
+  --glyph-ink: #ffffff;
 
-  /* Depth. On light, a card needs a shadow where on dark a lighter fill was enough. */
-  --ws-shadow: 0 1px 2px rgba(16, 24, 40, 0.04), 0 8px 24px -10px rgba(16, 24, 40, 0.1);
-  --ws-shadow-sm: 0 1px 2px rgba(16, 24, 40, 0.06);
+  --scrim: rgb(12 12 16 / 0.42);
+  --shadow-1: 0 1px 2px rgb(20 20 24 / 0.05);
+  --shadow-2: 0 1px 2px rgb(20 20 24 / 0.04), 0 6px 20px -8px rgb(20 20 24 / 0.12);
+  --shadow-pop: 0 2px 6px rgb(20 20 24 / 0.06), 0 18px 48px -12px rgb(20 20 24 / 0.22);
 
-  --ws-font: 'Inter Variable', Inter, ui-sans-serif, system-ui, -apple-system, sans-serif;
-  --ws-mono: 'Geist Mono', ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  /* Type. Inter for words, Geist Mono for machine identity. 13px is the UI base; the
+     document pane steps up to 14px because it is the one place people read prose. */
+  --font: 'Inter Variable', Inter, ui-sans-serif, system-ui, -apple-system, sans-serif;
+  --mono: 'Geist Mono', ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  --text-2xs: 0.6875rem; /* 11 */
+  --text-xs: 0.75rem; /* 12 */
+  --text-sm: 0.8125rem; /* 13 */
+  --text-md: 0.875rem; /* 14 */
+  --text-lg: 1rem; /* 16 */
+  --text-xl: 1.25rem; /* 20 */
+  --text-2xl: 1.5rem; /* 24 */
+  --text-3xl: 2rem; /* 32 */
+  --track-tight: -0.02em;
+  --track-tighter: -0.032em;
+  --track-caps: 0.06em;
 
-  /* 13px base. Dense interfaces read smaller than documents do; the document pane
-     scales back up, because that is the one place people read continuous prose. */
-  --ws-t: 0.8125rem;
-  --ws-t-sm: 0.75rem;
-  --ws-t-xs: 0.6875rem;
+  /* Space, on a 4px grid. */
+  --s-1: 0.25rem;
+  --s-2: 0.5rem;
+  --s-3: 0.75rem;
+  --s-4: 1rem;
+  --s-5: 1.25rem;
+  --s-6: 1.5rem;
+  --s-8: 2rem;
+  --s-10: 2.5rem;
+  --s-12: 3rem;
 
-  --ws-r: 8px;
-  --ws-r-sm: 5px;
+  /* Radius: controls 6, surfaces 8, panels 12. Chips 4. */
+  --r-xs: 4px;
+  --r-sm: 6px;
+  --r-md: 8px;
+  --r-lg: 12px;
+  --r-full: 999px;
 
-  --ws-sidebar: 15rem;
-  --ws-pane: 32rem;
+  /* Motion. Short, decelerating, and only on state changes. */
+  --dur-fast: 120ms;
+  --dur: 180ms;
+  --dur-slow: 280ms;
+  --ease: cubic-bezier(0.2, 0.8, 0.2, 1);
+
+  /* Layout. */
+  --rail-w: 16rem;
+  --pane-w: 34rem;
+  --gate-w: min(46rem, 56vw);
+  --measure: 46rem;
 
   position: fixed;
   inset: 0;
   display: grid;
-  grid-template-columns: var(--ws-sidebar) minmax(0, 1fr);
-  background: var(--ws-ground);
-  color: var(--ws-ink);
-  font-family: var(--ws-font);
-  font-size: var(--ws-t);
+  grid-template-columns: var(--rail-w) minmax(0, 1fr);
+  background: var(--bg);
+  color: var(--fg);
+  font-family: var(--font);
+  font-size: var(--text-sm);
   line-height: 1.55;
-  font-feature-settings: 'cv05' 1; /* single-storey g, closer to the Inter display cut */
+  font-feature-settings:
+    'cv05' 1,
+    'cv11' 1,
+    'ss03' 1;
+  -webkit-font-smoothing: antialiased;
   overflow: hidden;
 }
 
 /*
  * Dark.
  *
- * Written twice, which is deliberate rather than careless: the media query serves
- * someone whose system prefers dark and who has never touched the toggle, including
- * before any JavaScript runs, and the attribute serves someone who chose it. CSS has no
- * way to share one declaration block between a media query and a plain selector, and
- * the alternative — resolving the preference in script and emitting only one rule —
- * means a visitor with JavaScript disabled gets the wrong theme.
- *
- * Only colour changes. Any rule that needed a different *shape* in dark would be a sign
- * the light one was wrong.
+ * Written twice, deliberately: the media query serves someone whose system prefers dark
+ * and who never touched the toggle (including before any script runs), the attribute
+ * serves someone who chose it. CSS cannot share one block between the two. The token
+ * test fails if they drift apart.
  */
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme='light']) .ws {
-    --ws-ground: #0b0c0d;
-    --ws-sunken: #090a0b;
-    --ws-surface: #141617;
-    --ws-raised: #1a1d1f;
+    --bg: #0d0d0f;
+    --bg-rail: #0a0a0c;
+    --bg-panel: #131316;
+    --bg-raised: #18181c;
+    --bg-sunken: #0f0f12;
+    --bg-hover: #1c1c21;
+    --bg-active: #232329;
 
-    --ws-ink: #ededf0;
-    --ws-ink-soft: #b4b8bf;
-    --ws-muted: #8a8f98;
-    --ws-faint: #868b93;
+    --line: #222227;
+    --line-2: #2e2e35;
 
-    --ws-line: #232629;
-    --ws-line-strong: #2f3337;
+    --fg: #ececef;
+    --fg-2: #babac2;
+    --fg-3: #92929b;
+    --fg-4: #85858e;
 
-    --ws-accent: #7b85dd;
-    --ws-accent-soft: #9aa2e8;
-    --ws-accent-wash: #1a1d33;
-    --ws-on-accent: #0b0c0d;
+    --accent: #8f88ff;
+    --accent-hover: #a49eff;
+    --accent-fg: #a7a1ff;
+    --accent-wash: #1c1a3a;
+    --on-accent: #0d0d0f;
+    --focus: #8f88ff;
 
-    --ws-ok: #3fb950;
-    --ws-ok-wash: #11261a;
-    --ws-warn: #d29922;
-    --ws-warn-wash: #2a2113;
-    --ws-fail: #f85149;
-    --ws-fail-wash: #2d1618;
+    --pass: #4cc36f;
+    --pass-wash: #0e2416;
+    --pass-line: #1d4a2b;
+    --fail: #ff6e64;
+    --fail-wash: #2b1311;
+    --fail-line: #5b2621;
+    --warn: #e5ad45;
+    --warn-wash: #2a1f0b;
+    --warn-line: #4f3b15;
+    --none: #6b6b74;
+    --glyph-ink: #0d0d0f;
 
-    --ws-shadow: 0 1px 2px rgba(0, 0, 0, 0.4), 0 8px 24px -10px rgba(0, 0, 0, 0.6);
-    --ws-shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.35);
+    --scrim: rgb(0 0 0 / 0.6);
+    --shadow-1: 0 1px 2px rgb(0 0 0 / 0.4);
+    --shadow-2: 0 1px 2px rgb(0 0 0 / 0.4), 0 6px 20px -8px rgb(0 0 0 / 0.6);
+    --shadow-pop: 0 2px 6px rgb(0 0 0 / 0.5), 0 18px 48px -12px rgb(0 0 0 / 0.75);
   }
 }
 
 :root[data-theme='dark'] .ws {
-  --ws-ground: #0b0c0d;
-  --ws-sunken: #090a0b;
-  --ws-surface: #141617;
-  --ws-raised: #1a1d1f;
+  --bg: #0d0d0f;
+  --bg-rail: #0a0a0c;
+  --bg-panel: #131316;
+  --bg-raised: #18181c;
+  --bg-sunken: #0f0f12;
+  --bg-hover: #1c1c21;
+  --bg-active: #232329;
 
-  --ws-ink: #ededf0;
-  --ws-ink-soft: #b4b8bf;
-  --ws-muted: #8a8f98;
-  --ws-faint: #868b93;
+  --line: #222227;
+  --line-2: #2e2e35;
 
-  --ws-line: #232629;
-  --ws-line-strong: #2f3337;
+  --fg: #ececef;
+  --fg-2: #babac2;
+  --fg-3: #92929b;
+  --fg-4: #85858e;
 
-  --ws-accent: #7b85dd;
-  --ws-accent-soft: #9aa2e8;
-  --ws-accent-wash: #1a1d33;
-  --ws-on-accent: #0b0c0d;
+  --accent: #8f88ff;
+  --accent-hover: #a49eff;
+  --accent-fg: #a7a1ff;
+  --accent-wash: #1c1a3a;
+  --on-accent: #0d0d0f;
+  --focus: #8f88ff;
 
-  --ws-ok: #3fb950;
-  --ws-ok-wash: #11261a;
-  --ws-warn: #d29922;
-  --ws-warn-wash: #2a2113;
-  --ws-fail: #f85149;
-  --ws-fail-wash: #2d1618;
+  --pass: #4cc36f;
+  --pass-wash: #0e2416;
+  --pass-line: #1d4a2b;
+  --fail: #ff6e64;
+  --fail-wash: #2b1311;
+  --fail-line: #5b2621;
+  --warn: #e5ad45;
+  --warn-wash: #2a1f0b;
+  --warn-line: #4f3b15;
+  --none: #6b6b74;
+  --glyph-ink: #0d0d0f;
 
-  --ws-shadow: 0 1px 2px rgba(0, 0, 0, 0.4), 0 8px 24px -10px rgba(0, 0, 0, 0.6);
-  --ws-shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.35);
+  --scrim: rgb(0 0 0 / 0.6);
+  --shadow-1: 0 1px 2px rgb(0 0 0 / 0.4);
+  --shadow-2: 0 1px 2px rgb(0 0 0 / 0.4), 0 6px 20px -8px rgb(0 0 0 / 0.6);
+  --shadow-pop: 0 2px 6px rgb(0 0 0 / 0.5), 0 18px 48px -12px rgb(0 0 0 / 0.75);
 }
+
+/* ================================================================ base */
 
 .ws *,
 .ws *::before,
@@ -167,24 +247,48 @@
 }
 
 .ws :focus-visible {
-  outline: 2px solid var(--ws-accent-soft);
+  outline: 2px solid var(--focus);
   outline-offset: 2px;
-  border-radius: 3px;
+  border-radius: var(--r-xs);
 }
 
 .ws ::selection {
-  background: var(--ws-accent);
-  color: var(--ws-on-accent);
+  background: var(--accent);
+  color: var(--on-accent);
+}
+
+.ws a {
+  color: inherit;
+  text-decoration: none;
 }
 
 .ws code,
 .ws .mono {
-  font-family: var(--ws-mono);
+  font-family: var(--mono);
   font-size: 0.92em;
   font-variant-ligatures: none;
 }
 
-/* ----------------------------------------------------------------- rail */
+.ws button {
+  font: inherit;
+}
+
+.tabular {
+  font-variant-numeric: tabular-nums;
+}
+
+.visually-hidden {
+  position: absolute !important;
+  inline-size: 1px;
+  block-size: 1px;
+  margin: -1px;
+  padding: 0;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  clip-path: inset(50%);
+  white-space: nowrap;
+  border: 0;
+}
 
 /* The wrapper exists for the phone drawer. On a desktop it must not exist as a box at
    all, or the rail stops being a grid item and the layout shifts by a hair. */
@@ -199,184 +303,232 @@
   display: none;
 }
 
+/* ================================================================ rail */
+
 .rail {
   display: grid;
-  grid-template-rows: auto 1fr auto;
-  min-height: 0;
-  background: var(--ws-sunken);
-  border-right: 1px solid var(--ws-line);
+  grid-template-rows: auto minmax(0, 1fr) auto;
+  min-block-size: 0;
+  background: var(--bg-rail);
+  border-inline-end: 1px solid var(--line);
 }
 
 .rail__top {
   display: grid;
-  gap: var(--ws-t);
-  padding: 0.75rem;
-  border-bottom: 1px solid var(--ws-line);
+  gap: var(--s-3);
+  padding: var(--s-4) var(--s-3) var(--s-3);
 }
 
 .rail__brand {
   display: flex;
   align-items: center;
-  gap: 0.5rem;
+  gap: var(--s-2);
+  padding-inline: var(--s-1);
+  font-size: var(--text-md);
   font-weight: 600;
-  letter-spacing: -0.01em;
-  color: var(--ws-ink);
+  letter-spacing: var(--track-tight);
+  color: var(--fg);
 }
 
+/* The mark: two stacked bars, a proposal above a check. Drawn in CSS so there is no
+   image to theme. */
 .rail__mark {
-  width: 0.6rem;
-  height: 0.6rem;
-  border-radius: 2px;
-  background: var(--ws-accent);
+  position: relative;
+  inline-size: 14px;
+  block-size: 14px;
   flex: none;
+  border-radius: 3px;
+  background: var(--fg);
+}
+
+.rail__mark::after {
+  content: '';
+  position: absolute;
+  inset: 3px 3px auto;
+  block-size: 3px;
+  border-radius: 1px;
+  background: var(--bg);
+  box-shadow: 0 5px 0 var(--accent);
 }
 
 .rail__new {
   display: flex;
   align-items: center;
   justify-content: center;
-  gap: 0.4rem;
-  padding: 0.45rem 0.75rem;
-  border: 1px solid var(--ws-line-strong);
-  border-radius: var(--ws-r-sm);
-  background: var(--ws-surface);
-  color: var(--ws-ink);
-  font-size: var(--ws-t-sm);
+  gap: var(--s-2);
+  min-block-size: 2rem;
+  padding: 0 var(--s-3);
+  border: 1px solid var(--line-2);
+  border-radius: var(--r-sm);
+  background: var(--bg-panel);
+  box-shadow: var(--shadow-1);
+  color: var(--fg);
+  font-size: var(--text-sm);
   font-weight: 500;
   transition:
-    border-color 120ms ease,
-    background 120ms ease;
+    border-color var(--dur-fast) var(--ease),
+    background var(--dur-fast) var(--ease);
 }
 
 .rail__new:hover {
-  border-color: var(--ws-accent);
-  background: var(--ws-raised);
+  border-color: var(--fg-4);
 }
 
 .rail__list {
-  overflow-y: auto;
-  padding: 0.5rem;
   display: grid;
-  gap: 1px;
   align-content: start;
-  min-height: 0;
+  gap: 1px;
+  min-block-size: 0;
+  padding: var(--s-1) var(--s-2) var(--s-3);
+  overflow-y: auto;
   scrollbar-width: thin;
-  scrollbar-color: var(--ws-line-strong) transparent;
+  scrollbar-color: var(--line-2) transparent;
 }
 
 .rail__section {
-  padding: 0.6rem 0.5rem 0.3rem;
-  font-size: var(--ws-t-xs);
-  font-weight: 500;
-  letter-spacing: 0.04em;
+  margin: 0;
+  padding: var(--s-3) var(--s-2) var(--s-1);
+  color: var(--fg-4);
+  font-size: var(--text-2xs);
+  font-weight: 600;
+  letter-spacing: var(--track-caps);
   text-transform: uppercase;
-  color: var(--ws-faint);
 }
 
 .rail__item {
   position: relative;
   display: grid;
-  gap: 0.2rem;
-  padding: 0.5rem 0.55rem;
-  border-radius: var(--ws-r-sm);
-  color: var(--ws-ink-soft);
-  transition:
-    background 120ms ease,
-    color 120ms ease;
+  gap: 2px;
+  padding: var(--s-2);
+  border-radius: var(--r-sm);
+  color: var(--fg-2);
+  transition: background var(--dur-fast) var(--ease);
 }
 
 .rail__item:hover {
-  background: var(--ws-surface);
+  background: var(--bg-hover);
 }
 
 .rail__item[aria-current='page'] {
-  background: var(--ws-accent-wash);
-  color: var(--ws-ink);
-}
-
-/* A bar rather than only a fill: on light the wash alone is too quiet to find at a
-   glance, which is the one thing this list has to do. */
-.rail__item[aria-current='page']::before {
-  content: '';
-  position: absolute;
-  inset-block: 0.35rem;
-  inset-inline-start: -0.35rem;
-  inline-size: 2px;
-  border-radius: 2px;
-  background: var(--ws-accent);
+  background: var(--bg-active);
+  color: var(--fg);
 }
 
 .rail__title {
   display: flex;
   align-items: center;
-  gap: 0.4rem;
-  font-size: var(--ws-t-sm);
+  gap: var(--s-2);
+  min-inline-size: 0;
+  font-size: var(--text-sm);
   font-weight: 500;
+  line-height: 1.35;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 
-/* The one thing a reviewer scans this list for. */
+/* Waiting on you: the only thing this list is scanned for. */
 .rail__pip {
-  width: 0.4rem;
-  height: 0.4rem;
-  border-radius: 50%;
-  background: var(--ws-warn);
+  inline-size: 6px;
+  block-size: 6px;
   flex: none;
+  border-radius: var(--r-full);
+  background: var(--warn);
+  box-shadow: 0 0 0 3px var(--warn-wash);
 }
 
+/* The state, as a quiet line with a dot of its tone. No pill: a column of pills is
+   noise, and only one tone ever needs to pull the eye. */
 .rail__meta {
-  justify-self: start;
-  max-inline-size: 100%;
-  padding: 0.05rem 0.35rem;
-  border-radius: 999px;
-  background: var(--ws-surface);
-  font-size: var(--ws-t-xs);
-  color: var(--ws-faint);
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-inline-size: 0;
+  color: var(--fg-4);
+  font-size: var(--text-xs);
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 
-/* Four tones, not fifteen. Only `wait` is allowed to pull the eye, because it is the
-   only one that means the reader has something to do. */
-.rail__meta--wait {
-  background: var(--ws-warn-wash);
-  color: var(--ws-warn);
+.rail__meta::before {
+  content: '';
+  inline-size: 5px;
+  block-size: 5px;
+  flex: none;
+  border-radius: var(--r-full);
+  background: var(--none);
 }
 
-.rail__meta--live {
-  background: var(--ws-accent-wash);
-  color: var(--ws-accent);
+.rail__item[aria-current='page'] .rail__meta {
+  color: var(--fg-3);
 }
 
-.rail__meta--done {
-  background: var(--ws-ok-wash);
-  color: var(--ws-ok);
+.rail__meta--wait,
+.rail__item[aria-current='page'] .rail__meta--wait {
+  color: var(--warn);
 }
 
-.rail__meta--fail {
-  background: var(--ws-fail-wash);
-  color: var(--ws-fail);
+.rail__meta--wait::before {
+  background: var(--warn);
+}
+
+.rail__meta--live::before {
+  background: var(--accent);
+}
+
+.rail__meta--done::before {
+  background: var(--pass);
+}
+
+.rail__meta--fail,
+.rail__item[aria-current='page'] .rail__meta--fail {
+  color: var(--fail);
+}
+
+.rail__meta--fail::before {
+  background: var(--fail);
+}
+
+.rail__empty {
+  display: grid;
+  gap: var(--s-1);
+  margin: var(--s-2) var(--s-1);
+  padding: var(--s-3);
+  border: 1px dashed var(--line-2);
+  border-radius: var(--r-md);
+}
+
+.rail__emptyTitle {
+  margin: 0;
+  color: var(--fg-2);
+  font-size: var(--text-sm);
+  font-weight: 600;
+}
+
+.rail__emptyBody {
+  margin: 0;
+  color: var(--fg-3);
+  font-size: var(--text-xs);
+  line-height: 1.5;
 }
 
 .rail__foot {
   display: flex;
   align-items: center;
-  gap: 0.5rem;
-  padding: 0.6rem 0.75rem;
-  border-top: 1px solid var(--ws-line);
-  font-size: var(--ws-t-sm);
+  gap: var(--s-2);
+  padding: var(--s-3);
+  border-block-start: 1px solid var(--line);
 }
 
 .rail__who {
   display: grid;
-  min-width: 0;
+  min-inline-size: 0;
   line-height: 1.3;
 }
 
 .rail__name {
+  font-size: var(--text-sm);
   font-weight: 500;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -384,1353 +536,39 @@
 }
 
 .rail__role {
-  font-size: var(--ws-t-xs);
-  color: var(--ws-faint);
+  color: var(--fg-4);
+  font-size: var(--text-xs);
   text-transform: capitalize;
 }
 
 .rail__out {
-  margin-left: auto;
-  padding: 0.25rem 0.5rem;
+  margin-inline-start: auto;
+  padding: var(--s-1) var(--s-2);
   border: 1px solid transparent;
-  border-radius: var(--ws-r-sm);
+  border-radius: var(--r-sm);
   background: none;
-  color: var(--ws-faint);
-  font-size: var(--ws-t-xs);
+  color: var(--fg-3);
+  font-size: var(--text-xs);
   cursor: pointer;
 }
 
 .rail__out:hover:not(:disabled) {
-  border-color: var(--ws-line-strong);
-  color: var(--ws-ink);
+  border-color: var(--line-2);
+  color: var(--fg);
 }
-
-/* ---------------------------------------------------------------- stage */
-
-.stage {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr);
-  min-height: 0;
-  min-width: 0;
-}
-
-.stage--split {
-  grid-template-columns: minmax(0, 1fr) var(--ws-pane);
-}
-
-@media (max-width: 80rem) {
-  .stage--split {
-    grid-template-columns: minmax(0, 1fr);
-  }
-
-  /* On a narrow viewport the document takes the stage rather than squeezing beside the
-     thread; a 420px-wide requirements table is unreadable. */
-  .stage--split .thread {
-    display: none;
-  }
-}
-
-/* ---------------------------------------------------------- empty state */
-
-.empty {
-  display: grid;
-  place-items: center;
-  padding: 2rem 1.5rem;
-  overflow-y: auto;
-}
-
-.empty__inner {
-  width: 100%;
-  max-width: 38rem;
-  display: grid;
-  gap: 0.9rem;
-}
-
-.empty__title {
-  margin: 0;
-  font-size: clamp(1.5rem, 3.2vw, 2.1rem);
-  font-weight: 600;
-  letter-spacing: -0.025em;
-  line-height: 1.15;
-  text-align: center;
-}
-
-.empty__lede {
-  margin: 0 auto 0.6rem;
-  max-width: 34rem;
-  text-align: center;
-  color: var(--ws-muted);
-  font-size: var(--ws-t);
-}
-
-.empty__examples {
-  display: grid;
-  gap: 0.4rem;
-  margin: 0.6rem 0 0;
-  padding: 0;
-  list-style: none;
-}
-
-/* Static, not clickable. These are shapes the pipeline handles, shown to set
-   expectations about the input — making them buttons would promise a template feature
-   that does not exist. */
-.empty__example {
-  padding: 0.5rem 0.7rem;
-  border: 1px solid var(--ws-line);
-  border-radius: var(--ws-r-sm);
-  background: var(--ws-sunken);
-  color: var(--ws-faint);
-  font-size: var(--ws-t-sm);
-  line-height: 1.5;
-}
-
-/* ------------------------------------------------------------- composer */
-
-.composer {
-  display: grid;
-  gap: 0.5rem;
-  padding: 0.6rem;
-  border: 1px solid var(--ws-line-strong);
-  border-radius: var(--ws-r);
-  background: var(--ws-surface);
-  transition: border-color 140ms ease;
-}
-
-.composer:focus-within {
-  border-color: var(--ws-accent);
-}
-
-.composer__input {
-  width: 100%;
-  min-height: 4.5rem;
-  max-height: 20rem;
-  padding: 0.35rem 0.4rem;
-  border: 0;
-  background: none;
-  color: var(--ws-ink);
-  font: inherit;
-  line-height: 1.6;
-  resize: none;
-  outline: none;
-  overflow-y: auto;
-}
-
-.composer__input::placeholder {
-  color: var(--ws-faint);
-}
-
-.composer__repo {
-  width: 100%;
-  padding: 0.4rem 0.5rem;
-  border: 1px solid var(--ws-line);
-  border-radius: var(--ws-r-sm);
-  background: var(--ws-ground);
-  color: var(--ws-ink);
-  font-size: var(--ws-t-sm);
-  outline: none;
-}
-
-.composer__repo:focus {
-  border-color: var(--ws-accent);
-  /* A colour change alone is a 1px difference. WCAG 2.4.7 wants focus to be
-     unmistakable, and a ring is. */
-  box-shadow: 0 0 0 3px var(--ws-accent-wash);
-}
-
-.composer__bar {
-  display: flex;
-  align-items: center;
-  gap: 0.5rem;
-}
-
-.composer__modes {
-  display: flex;
-  gap: 2px;
-  padding: 2px;
-  border: 1px solid var(--ws-line);
-  border-radius: var(--ws-r-sm);
-  background: var(--ws-ground);
-  flex: none;
-}
-
-.composer__mode {
-  padding: 0.25rem 0.55rem;
-  border: 0;
-  border-radius: 3px;
-  background: none;
-  color: var(--ws-muted);
-  font: inherit;
-  font-size: var(--ws-t-xs);
-  cursor: pointer;
-}
-
-.composer__mode.is-on {
-  background: var(--ws-raised);
-  color: var(--ws-ink);
-}
-
-.composer__hint {
-  font-size: var(--ws-t-xs);
-  color: var(--ws-faint);
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.composer__send {
-  margin-left: auto;
-  width: 1.75rem;
-  height: 1.75rem;
-  flex: none;
-  display: grid;
-  place-items: center;
-  border: 0;
-  border-radius: var(--ws-r-sm);
-  background: var(--ws-accent);
-  color: var(--ws-on-accent);
-  font-size: var(--ws-t);
-  cursor: pointer;
-  transition: opacity 120ms ease;
-}
-
-.composer__send:disabled {
-  background: var(--ws-raised);
-  color: var(--ws-faint);
-  cursor: not-allowed;
-}
-
-.composer__error {
-  margin: 0;
-  padding: 0.4rem 0.5rem;
-  border-radius: var(--ws-r-sm);
-  background: var(--ws-fail-wash);
-  color: var(--ws-fail);
-  font-size: var(--ws-t-sm);
-}
-
-/* --------------------------------------------------------------- thread */
-
-.thread {
-  display: grid;
-  grid-template-rows: auto minmax(0, 1fr) auto;
-  min-height: 0;
-  min-width: 0;
-}
-
-.thead {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: flex-start;
-  justify-content: space-between;
-  gap: 0.5rem 1.25rem;
-  padding: 0.85rem 1.25rem;
-  border-bottom: 1px solid var(--ws-line);
-  background: var(--ws-ground);
-}
-
-.thead__main {
-  display: grid;
-  gap: 0.35rem;
-  min-width: 0;
-  flex: 1 1 22rem;
-}
-
-.thead__title {
-  margin: 0;
-  font-size: 0.9375rem;
-  font-weight: 600;
-  line-height: 1.35;
-  letter-spacing: -0.01em;
-  color: var(--ws-ink);
-  /* Two lines, then clip. Long enough for a real feature request, short enough that
-     the conversation below it is still the main thing on screen. */
-  display: -webkit-box;
-  -webkit-box-orient: vertical;
-  -webkit-line-clamp: 2;
-  line-clamp: 2;
-  overflow: hidden;
-}
-
-.thead__chips {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 0.4rem;
-}
-
-.thead__stats {
-  display: flex;
-  gap: 1.1rem;
-  margin: 0;
-  flex: none;
-}
-
-/* Label above value. Side by side they read as one run-on string — "spend $0.0135
-   calls 3" — which is how the old header managed to be both cramped and vague. */
-.thead__stats > div {
-  display: grid;
-  gap: 0.05rem;
-  justify-items: end;
-}
-
-.thead__stats dt {
-  font-size: var(--ws-t-xs);
-  color: var(--ws-faint);
-}
-
-.thead__stats dd {
-  margin: 0;
-  font-size: var(--ws-t-sm);
-  color: var(--ws-ink-soft);
-}
-
-.tabular {
-  font-variant-numeric: tabular-nums;
-}
-
-.chip {
-  padding: 0.1rem 0.4rem;
-  border: 1px solid var(--ws-line-strong);
-  border-radius: 4px;
-  background: var(--ws-surface);
-  color: var(--ws-muted);
-  font-family: var(--ws-mono);
-  font-size: var(--ws-t-xs);
-  white-space: nowrap;
-}
-
-.chip--warn {
-  border-color: transparent;
-  background: var(--ws-warn-wash);
-  color: var(--ws-warn);
-}
-
-.chip--quiet {
-  border-color: transparent;
-  background: none;
-  font-family: var(--ws-font);
-}
-
-.thread__scroll {
-  overflow-x: hidden;
-  overflow-y: auto;
-  padding: 1.25rem;
-  scrollbar-width: thin;
-  scrollbar-color: var(--ws-line-strong) transparent;
-}
-
-.thread__list {
-  display: grid;
-  gap: 0.9rem;
-  max-width: 46rem;
-  margin: 0 auto;
-  padding: 0;
-  list-style: none;
-}
-
-/* Messages ------------------------------------------------------------- */
-
-.msg {
-  display: grid;
-  gap: 0.3rem;
-}
-
-.msg__who {
-  font-size: var(--ws-t-xs);
-  font-weight: 500;
-  color: var(--ws-faint);
-}
-
-.msg--user .msg__body {
-  padding: 0.6rem 0.75rem;
-  border: 1px solid var(--ws-line);
-  border-radius: var(--ws-r);
-  background: var(--ws-surface);
-}
-
-.msg__text {
-  margin: 0;
-  color: var(--ws-ink);
-  white-space: pre-wrap;
-}
-
-.msg__why {
-  margin: 0.25rem 0 0.5rem;
-  color: var(--ws-muted);
-  font-size: var(--ws-t-sm);
-}
-
-.msg__tags {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0.35rem;
-  margin-top: 0.5rem;
-}
-
-.tag {
-  padding: 0.08rem 0.35rem;
-  border: 1px solid var(--ws-line);
-  border-radius: 3px;
-  color: var(--ws-faint);
-  font-size: var(--ws-t-xs);
-}
-
-/* Activity lines ------------------------------------------------------- */
-
-/*
- * Not speech bubbles. These are state changes with the actor that caused them, and
- * dressing a database transition up as the agent "saying" something would invent a voice
- * the system does not have.
- */
-.act {
-  display: grid;
-  grid-template-columns: auto minmax(0, 1fr);
-  align-items: baseline;
-  gap: 0.5rem;
-  padding: 0.3rem 0.1rem;
-  font-size: var(--ws-t-sm);
-  color: var(--ws-muted);
-}
-
-.act__dot {
-  width: 0.4rem;
-  height: 0.4rem;
-  margin-block-start: 0.35rem;
-  border-radius: 50%;
-  background: var(--ws-line-strong);
-  flex: none;
-}
-
-.act--human .act__dot {
-  background: var(--ws-accent);
-}
-
-.act--agent .act__dot {
-  background: var(--ws-ok);
-}
-
-.act__text {
-  min-inline-size: 0;
-  color: var(--ws-ink-soft);
-}
-
-.act__by {
-  color: var(--ws-faint);
-  /* Wraps rather than clipping. An account name is long and truncating it to
-     "orchestra…" told the reader nothing at all. */
-  overflow-wrap: anywhere;
-}
-
-.act__state {
-  display: inline-block;
-  margin-inline-start: 0.45rem;
-  padding: 0.1rem 0.4rem;
-  border: 1px solid var(--ws-line);
-  border-radius: 999px;
-  background: var(--ws-surface);
-  color: var(--ws-faint);
-  font-size: var(--ws-t-xs);
-  letter-spacing: 0.01em;
-  white-space: nowrap;
-}
-
-/* Artifact card -------------------------------------------------------- */
-
-.card {
-  border: 1px solid var(--ws-line-strong);
-  border-radius: var(--ws-r);
-  background: var(--ws-surface);
-  overflow: hidden;
-}
-
-.card.is-open {
-  border-color: var(--ws-accent);
-}
-
-.card__head {
-  display: flex;
-  align-items: center;
-  gap: 0.5rem;
-  padding: 0.5rem 0.7rem;
-  border-bottom: 1px solid var(--ws-line);
-  background: var(--ws-raised);
-}
-
-.card__name {
-  font-size: var(--ws-t-sm);
-  color: var(--ws-ink);
-}
-
-.card__ver {
-  font-size: var(--ws-t-xs);
-  color: var(--ws-faint);
-}
-
-.card__facts {
-  margin: 0;
-  padding: 0.55rem 0.7rem;
-  color: var(--ws-ink-soft);
-  font-size: var(--ws-t-sm);
-}
-
-.card__foot {
-  display: flex;
-  align-items: center;
-  gap: 0.5rem;
-  padding: 0.45rem 0.7rem;
-  border-top: 1px solid var(--ws-line);
-}
-
-.card__hash {
-  font-size: var(--ws-t-xs);
-  color: var(--ws-faint);
-}
-
-.card__open {
-  margin-left: auto;
-  padding: 0.2rem 0.5rem;
-  border: 1px solid var(--ws-line-strong);
-  border-radius: var(--ws-r-sm);
-  color: var(--ws-ink);
-  font-size: var(--ws-t-xs);
-  font-weight: 500;
-}
-
-.card__open:hover {
-  border-color: var(--ws-accent);
-}
-
-/* Answers and decisions ------------------------------------------------ */
-
-.btn {
-  display: inline-flex;
-  align-items: center;
-  padding: 0.3rem 0.6rem;
-  border-radius: var(--ws-r-sm);
-  font-size: var(--ws-t-sm);
-  font-weight: 500;
-}
-
-.btn--accent {
-  background: var(--ws-accent);
-  color: var(--ws-on-accent);
-}
-
-.answer {
-  margin-top: 0.4rem;
-  padding: 0.45rem 0.6rem;
-  border-left: 2px solid var(--ws-accent);
-  background: var(--ws-surface);
-  border-radius: 0 var(--ws-r-sm) var(--ws-r-sm) 0;
-}
-
-.answer__who {
-  font-size: var(--ws-t-xs);
-  color: var(--ws-faint);
-}
-
-.answer__text {
-  margin: 0.1rem 0 0;
-  font-size: var(--ws-t-sm);
-}
-
-.dec {
-  display: flex;
-  gap: 0.5rem;
-  padding: 0.5rem 0.7rem;
-  border: 1px solid var(--ws-line);
-  border-radius: var(--ws-r);
-  background: var(--ws-surface);
-}
-
-.dec--approve {
-  border-color: #1d3a24;
-  background: var(--ws-ok-wash);
-}
-
-.dec__dot {
-  width: 0.4rem;
-  height: 0.4rem;
-  margin-top: 0.45rem;
-  border-radius: 50%;
-  background: var(--ws-warn);
-  flex: none;
-}
-
-.dec--approve .dec__dot {
-  background: var(--ws-ok);
-}
-
-.dec__body {
-  display: grid;
-  gap: 0.2rem;
-  min-width: 0;
-}
-
-.dec__head {
-  font-size: var(--ws-t-sm);
-}
-
-.dec__comment {
-  margin: 0;
-  color: var(--ws-ink-soft);
-  font-size: var(--ws-t-sm);
-  font-style: italic;
-}
-
-.dec__hash {
-  font-size: var(--ws-t-xs);
-  color: var(--ws-faint);
-}
-
-/* Action bar ----------------------------------------------------------- */
-
-.tfoot {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 0.6rem;
-  padding: 0.7rem 1.25rem;
-  border-top: 1px solid var(--ws-line);
-  background: var(--ws-sunken);
-}
-
-.tfoot__go {
-  padding: 0.4rem 0.8rem;
-  border: 0;
-  border-radius: var(--ws-r-sm);
-  background: var(--ws-accent);
-  color: var(--ws-on-accent);
-  font: inherit;
-  font-size: var(--ws-t-sm);
-  font-weight: 500;
-  cursor: pointer;
-}
-
-.tfoot__go:disabled {
-  background: var(--ws-raised);
-  color: var(--ws-faint);
-  cursor: progress;
-}
-
-.tfoot__note {
-  margin: 0;
-  font-size: var(--ws-t-sm);
-  color: var(--ws-faint);
-}
-
-.tfoot__error {
-  flex-basis: 100%;
-  margin: 0;
-  color: var(--ws-fail);
-  font-size: var(--ws-t-sm);
-}
-
-/* ----------------------------------------------------------------- pane */
-
-.pane {
-  display: grid;
-  grid-template-rows: auto auto minmax(0, 1fr) auto;
-  min-height: 0;
-  border-left: 1px solid var(--ws-line);
-  background: var(--ws-sunken);
-}
-
-.pane__head {
-  display: flex;
-  align-items: center;
-  gap: 0.5rem;
-  padding: 0.6rem 0.9rem;
-  border-bottom: 1px solid var(--ws-line);
-}
-
-.pane__name {
-  font-size: var(--ws-t-sm);
-  font-weight: 500;
-}
-
-.pane__versions {
-  display: flex;
-  gap: 2px;
-  margin-left: auto;
-}
-
-.pane__ver {
-  padding: 0.1rem 0.35rem;
-  border-radius: 3px;
-  color: var(--ws-faint);
-  font-size: var(--ws-t-xs);
-}
-
-.pane__ver.is-on {
-  background: var(--ws-raised);
-  color: var(--ws-ink);
-}
-
-.pane__close {
-  padding: 0.1rem 0.3rem;
-  color: var(--ws-faint);
-  font-size: var(--ws-t-sm);
-}
-
-.pane__close:hover {
-  color: var(--ws-ink);
-}
-
-/* The hash is the thing an approval binds to, so it is shown in full and is selectable
-   rather than truncated for tidiness. */
-.pane__hash {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: baseline;
-  gap: 0.4rem;
-  padding: 0.4rem 0.9rem;
-  border-bottom: 1px solid var(--ws-line);
-  background: var(--ws-ground);
-}
-
-.pane__hashLabel {
-  font-size: var(--ws-t-xs);
-  text-transform: uppercase;
-  letter-spacing: 0.06em;
-  color: var(--ws-faint);
-}
-
-.pane__hash code {
-  font-size: var(--ws-t-xs);
-  color: var(--ws-ink-soft);
-  word-break: break-all;
-}
-
-.pane__doc {
-  overflow-y: auto;
-  padding: 1rem 1.1rem 2rem;
-  scrollbar-width: thin;
-  scrollbar-color: var(--ws-line-strong) transparent;
-  /* The one place in the workspace that holds continuous prose, so it scales back up. */
-  font-size: 0.875rem;
-  line-height: 1.65;
-}
-
-.pane__note {
-  padding: 0.6rem 0.9rem;
-  border-top: 1px solid var(--ws-line);
-  font-size: var(--ws-t-sm);
-  color: var(--ws-ink-soft);
-}
-
-.pane__note--quiet {
-  color: var(--ws-faint);
-}
-
-.pane__note a {
-  color: var(--ws-accent-soft);
-  text-decoration: underline;
-}
-
-/* Document typography --------------------------------------------------- */
-
-.pane__doc > * + * {
-  margin-top: 0.8rem;
-}
-
-.pane__doc h1 {
-  margin: 0;
-  font-size: 1.15rem;
-  font-weight: 600;
-  letter-spacing: -0.015em;
-}
-
-.pane__doc h2 {
-  margin: 1.4rem 0 0;
-  padding-top: 0.8rem;
-  border-top: 1px solid var(--ws-line);
-  font-size: 0.95rem;
-  font-weight: 600;
-}
-
-.pane__doc h3 {
-  margin: 1rem 0 0;
-  font-size: 0.875rem;
-  font-weight: 600;
-}
-
-.pane__doc h4 {
-  margin: 0.8rem 0 0;
-  font-size: var(--ws-t-xs);
-  font-weight: 500;
-  letter-spacing: 0.06em;
-  text-transform: uppercase;
-  color: var(--ws-faint);
-}
-
-.pane__doc p {
-  margin: 0;
-  color: var(--ws-ink-soft);
-}
-
-.pane__doc strong {
-  color: var(--ws-ink);
-  font-weight: 600;
-}
-
-.pane__doc code {
-  padding: 0.05em 0.25em;
-  border: 1px solid var(--ws-line);
-  border-radius: 3px;
-  background: var(--ws-surface);
-  color: var(--ws-ink);
-}
-
-.doc__list {
-  display: grid;
-  gap: 0.3rem;
-  margin: 0;
-  padding: 0;
-  list-style: none;
-  color: var(--ws-ink-soft);
-}
-
-.doc__list li {
-  position: relative;
-  padding-left: 0.9rem;
-}
-
-.doc__list li::before {
-  content: '';
-  position: absolute;
-  left: 0;
-  top: 0.65em;
-  width: 0.3rem;
-  height: 1px;
-  background: var(--ws-accent);
-}
-
-.doc__tableWrap {
-  overflow-x: auto;
-  border: 1px solid var(--ws-line);
-  border-radius: var(--ws-r-sm);
-}
-
-.doc__table {
-  width: 100%;
-  border-collapse: collapse;
-  font-size: var(--ws-t-sm);
-}
-
-.doc__table th,
-.doc__table td {
-  text-align: left;
-  vertical-align: top;
-  padding: 0.4rem 0.6rem;
-  border-bottom: 1px solid var(--ws-line);
-}
-
-.doc__table thead th {
-  position: sticky;
-  top: 0;
-  background: var(--ws-raised);
-  color: var(--ws-faint);
-  font-size: var(--ws-t-xs);
-  font-weight: 500;
-  letter-spacing: 0.04em;
-  text-transform: uppercase;
-  white-space: nowrap;
-}
-
-.doc__table tbody tr:last-child td {
-  border-bottom: 0;
-}
-
-/* Decision controls ----------------------------------------------------- */
-
-.decide {
-  display: grid;
-  gap: 0.5rem;
-  padding: 0.75rem 0.9rem;
-  border-top: 1px solid var(--ws-line-strong);
-  background: var(--ws-surface);
-}
-
-.decide__row {
-  display: flex;
-  gap: 2px;
-  padding: 2px;
-  border: 1px solid var(--ws-line);
-  border-radius: var(--ws-r-sm);
-  background: var(--ws-ground);
-}
-
-.decide__opt {
-  flex: 1;
-  padding: 0.3rem 0.4rem;
-  border: 0;
-  border-radius: 3px;
-  background: none;
-  color: var(--ws-muted);
-  font: inherit;
-  font-size: var(--ws-t-xs);
-  cursor: pointer;
-}
-
-.decide__opt.is-on {
-  background: var(--ws-raised);
-  color: var(--ws-ink);
-}
-
-.decide__hint {
-  margin: 0;
-  font-size: var(--ws-t-xs);
-  color: var(--ws-faint);
-}
-
-.decide__comment {
-  width: 100%;
-  padding: 0.4rem 0.5rem;
-  border: 1px solid var(--ws-line);
-  border-radius: var(--ws-r-sm);
-  background: var(--ws-ground);
-  color: var(--ws-ink);
-  font: inherit;
-  font-size: var(--ws-t-sm);
-  resize: vertical;
-  outline: none;
-}
-
-.decide__comment:focus {
-  border-color: var(--ws-accent);
-  /* A colour change alone is a 1px difference. WCAG 2.4.7 wants focus to be
-     unmistakable, and a ring is. */
-  box-shadow: 0 0 0 3px var(--ws-accent-wash);
-}
-
-.decide__go {
-  padding: 0.45rem 0.7rem;
-  border: 0;
-  border-radius: var(--ws-r-sm);
-  background: var(--ws-accent);
-  color: var(--ws-on-accent);
-  font: inherit;
-  font-size: var(--ws-t-sm);
-  font-weight: 500;
-  cursor: pointer;
-}
-
-.decide__go:disabled {
-  background: var(--ws-raised);
-  color: var(--ws-faint);
-  cursor: progress;
-}
-
-.decide__error {
-  margin: 0;
-  padding: 0.4rem 0.5rem;
-  border-radius: var(--ws-r-sm);
-  background: var(--ws-fail-wash);
-  color: var(--ws-fail);
-  font-size: var(--ws-t-sm);
-}
-
-.visually-hidden {
-  position: absolute;
-  width: 1px;
-  height: 1px;
-  padding: 0;
-  margin: -1px;
-  overflow: hidden;
-  clip-path: inset(50%);
-  white-space: nowrap;
-  border: 0;
-}
-
-/* ------------------------------------------------- inline answer round */
-
-/*
- * Belongs to the round, not to one question: the orchestrator accepts a round at a time,
- * so a per-question send would be offering something the server would refuse.
- */
-.ans {
-  display: grid;
-  gap: 0.6rem;
-  margin-top: 0.5rem;
-  padding: 0.6rem 0.7rem;
-  border: 1px solid var(--ws-line-strong);
-  border-radius: var(--ws-r);
-  background: var(--ws-surface);
-}
-
-.ans__item {
-  display: grid;
-  gap: 0.35rem;
-}
-
-.ans__q {
-  font-size: var(--ws-t-sm);
-  font-weight: 500;
-  color: var(--ws-ink);
-}
-
-.ans__opts {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0.3rem;
-}
-
-/* Suggestions fill the box rather than replacing it — the reviewer stays free to write
-   something the agent did not think of. */
-.ans__opt {
-  padding: 0.2rem 0.5rem;
-  border: 1px dashed var(--ws-line-strong);
-  border-radius: 999px;
-  background: none;
-  color: var(--ws-muted);
-  font: inherit;
-  font-size: var(--ws-t-xs);
-  text-align: left;
-  cursor: pointer;
-}
-
-.ans__opt:hover {
-  border-style: solid;
-  border-color: var(--ws-accent);
-  color: var(--ws-ink);
-}
-
-.ans__input {
-  width: 100%;
-  padding: 0.4rem 0.5rem;
-  border: 1px solid var(--ws-line);
-  border-radius: var(--ws-r-sm);
-  background: var(--ws-ground);
-  color: var(--ws-ink);
-  font: inherit;
-  font-size: var(--ws-t-sm);
-  resize: vertical;
-  outline: none;
-}
-
-.ans__input:focus {
-  border-color: var(--ws-accent);
-  /* A colour change alone is a 1px difference. WCAG 2.4.7 wants focus to be
-     unmistakable, and a ring is. */
-  box-shadow: 0 0 0 3px var(--ws-accent-wash);
-}
-
-.ans__go {
-  justify-self: start;
-  padding: 0.35rem 0.7rem;
-  border: 0;
-  border-radius: var(--ws-r-sm);
-  background: var(--ws-accent);
-  color: var(--ws-on-accent);
-  font: inherit;
-  font-size: var(--ws-t-sm);
-  font-weight: 500;
-  cursor: pointer;
-}
-
-.ans__go:disabled {
-  background: var(--ws-raised);
-  color: var(--ws-faint);
-  cursor: not-allowed;
-}
-
-.ans__error {
-  margin: 0;
-  color: var(--ws-fail);
-  font-size: var(--ws-t-sm);
-}
-
-/* ----------------------------------------------------------- grounding */
-
-/*
- * Lifted out of the document prose on purpose. Rendered inside the markdown, a verified
- * claim and a failed one are both just words in a list, and the one claim that did not
- * hold up is the thing a reviewer most needs to not miss.
- */
-.ground {
-  margin-bottom: 1rem;
-  padding: 0.7rem 0.8rem;
-  border: 1px solid var(--ws-line-strong);
-  border-radius: var(--ws-r);
-  background: var(--ws-surface);
-}
-
-.ground__top {
-  display: flex;
-  align-items: baseline;
-  gap: 0.5rem;
-}
-
-.ground__rate {
-  font-size: 1.5rem;
-  font-weight: 600;
-  letter-spacing: -0.02em;
-  font-variant-numeric: tabular-nums;
-  color: var(--ws-ok);
-}
-
-.ground__rate.is-bad {
-  color: var(--ws-warn);
-}
-
-.ground__label {
-  font-size: var(--ws-t-xs);
-  color: var(--ws-muted);
-}
-
-.ground__fails {
-  display: grid;
-  gap: 0.5rem;
-  margin: 0.7rem 0 0;
-  padding: 0.7rem 0 0;
-  border-top: 1px solid var(--ws-line);
-  list-style: none;
-}
-
-.ground__fail {
-  display: grid;
-  gap: 0.15rem;
-  padding: 0.45rem 0.55rem;
-  border-left: 2px solid var(--ws-warn);
-  border-radius: 0 var(--ws-r-sm) var(--ws-r-sm) 0;
-  background: var(--ws-warn-wash);
-}
-
-.ground__ref {
-  font-size: var(--ws-t-xs);
-  color: var(--ws-ink);
-  word-break: break-all;
-}
-
-.ground__why {
-  font-size: var(--ws-t-xs);
-  color: var(--ws-warn);
-}
-
-.ground__claim {
-  font-size: var(--ws-t-sm);
-  color: var(--ws-ink-soft);
-}
-
-/* ------------------------------------------- implementation phase */
-
-/*
- * Claude Code's work, in the thread. Deliberately distinct from the agent cards above:
- * past the release gate the actor is a different system, and the conversation should
- * read that way.
- */
-.work {
-  display: grid;
-  grid-template-columns: auto minmax(0, 1fr);
-  gap: 0.6rem;
-  align-items: start;
-  padding: 0.55rem 0;
-}
-
-.work__dot {
-  inline-size: 7px;
-  block-size: 7px;
-  margin-block-start: 0.4rem;
-  border: 1.5px solid var(--ws-accent);
-  border-radius: 50%;
-}
-
-.work.is-done .work__dot {
-  border-color: var(--ws-ok);
-  background: var(--ws-ok);
-}
-
-.work__body {
-  display: grid;
-  gap: 0.2rem;
-}
-
-.work__head {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: baseline;
-  gap: 0.45rem;
-}
-
-.work__key {
-  font-size: var(--ws-t-xs);
-  color: var(--ws-accent);
-}
-
-.work.is-done .work__key {
-  color: var(--ws-ok);
-}
-
-.work__title {
-  font-size: var(--ws-t-sm);
-  color: var(--ws-ink);
-}
-
-.work__what {
-  font-size: var(--ws-t-xs);
-  color: var(--ws-muted);
-}
-
-.work__evidence {
-  margin: 0.25rem 0 0;
-  padding: 0.4rem 0.55rem;
-  border-left: 2px solid var(--ws-line-strong);
-  border-radius: 0 var(--ws-r-sm) var(--ws-r-sm) 0;
-  background: var(--ws-surface);
-  font-size: var(--ws-t-xs);
-  color: var(--ws-ink-soft);
-}
-
-/* ------------------------------------------------------- progress */
-
-.prog {
-  margin-bottom: 1rem;
-  padding: 0.7rem 0.8rem;
-  border: 1px solid var(--ws-line-strong);
-  border-radius: var(--ws-r);
-  background: var(--ws-surface);
-}
-
-.prog__top {
-  display: flex;
-  align-items: baseline;
-  gap: 0.5rem;
-}
-
-.prog__count {
-  font-size: 1.5rem;
-  font-weight: 600;
-  letter-spacing: -0.02em;
-  font-variant-numeric: tabular-nums;
-  color: var(--ws-ink);
-}
-
-.prog__of {
-  color: var(--ws-muted);
-  font-weight: 400;
-}
-
-.prog__label {
-  font-size: var(--ws-t-xs);
-  color: var(--ws-muted);
-}
-
-.prog__bar {
-  block-size: 3px;
-  margin-block: 0.6rem;
-  border-radius: 2px;
-  background: var(--ws-line);
-  overflow: hidden;
-}
-
-.prog__fill {
-  display: block;
-  block-size: 100%;
-  background: var(--ws-ok);
-}
-
-.prog__list {
-  display: grid;
-  gap: 0.3rem;
-  margin: 0;
-  padding: 0;
-  list-style: none;
-}
-
-.prog__task {
-  display: grid;
-  grid-template-columns: auto minmax(0, 1fr) auto;
-  gap: 0.5rem;
-  align-items: baseline;
-  padding: 0.3rem 0;
-  border-top: 1px solid var(--ws-line);
-  font-size: var(--ws-t-xs);
-}
-
-.prog__key {
-  color: var(--ws-muted);
-}
-
-.prog__title {
-  color: var(--ws-ink-soft);
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.prog__state {
-  color: var(--ws-muted);
-}
-
-.prog__task.is-completed .prog__key,
-.prog__task.is-completed .prog__state {
-  color: var(--ws-ok);
-}
-
-.prog__task.is-in_progress .prog__key,
-.prog__task.is-in_progress .prog__state {
-  color: var(--ws-accent);
-}
-
-.prog__task.is-blocked .prog__state {
-  color: var(--ws-warn);
-}
-
-.work__eviWrap {
-  margin-top: 0.3rem;
-}
-
-/*
- * Completion evidence is long by design — the agent names files, criteria and anything
- * it could not verify. Collapsed so it does not swamp the conversation; never shortened
- * in the record itself.
- */
-.work__eviPeek {
-  cursor: pointer;
-  padding: 0.4rem 0.55rem;
-  border-left: 2px solid var(--ws-line-strong);
-  border-radius: 0 var(--ws-r-sm) var(--ws-r-sm) 0;
-  background: var(--ws-surface);
-  font-size: var(--ws-t-xs);
-  color: var(--ws-ink-soft);
-  list-style: none;
-}
-
-.work__eviPeek::-webkit-details-marker {
-  display: none;
-}
-
-.work__eviPeek:hover {
-  color: var(--ws-ink);
-}
-
-.work__eviPeek:focus-visible {
-  outline: 2px solid var(--ws-accent);
-  outline-offset: 2px;
-}
-
-.work__eviWrap[open] .work__eviPeek {
-  display: none;
-}
-
-.work__eviWrap[open] .work__evidence {
-  white-space: pre-wrap;
-}
-
-/* ------------------------------------------------------- theme toggle */
 
 .themeBtn {
   display: grid;
   place-items: center;
-  inline-size: 26px;
-  block-size: 26px;
+  inline-size: 28px;
+  block-size: 28px;
   flex: none;
+  margin-inline-start: auto;
   padding: 0;
   border: 1px solid transparent;
-  border-radius: var(--ws-r-sm);
+  border-radius: var(--r-sm);
   background: none;
-  color: var(--ws-muted);
+  color: var(--fg-3);
   cursor: pointer;
 }
 
@@ -1740,84 +578,3096 @@
 }
 
 .themeBtn:hover {
-  border-color: var(--ws-line);
-  background: var(--ws-surface);
-  color: var(--ws-ink);
+  border-color: var(--line-2);
+  color: var(--fg);
 }
 
-.themeBtn:focus-visible {
-  outline: 2px solid var(--ws-accent);
-  outline-offset: 1px;
+.themeBtn + .rail__out {
+  margin-inline-start: 0;
 }
 
-/* --------------------------------------------------------- content hash */
+/* ================================================================ stage */
 
+.stage {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  min-block-size: 0;
+  min-inline-size: 0;
+}
+
+.stage:focus {
+  outline: none;
+}
+
+.stage--split {
+  grid-template-columns: minmax(0, 1fr) var(--pane-w);
+}
+
+.stage--gate {
+  grid-template-columns: minmax(0, 1fr) var(--gate-w);
+}
+
+@media (max-width: 80rem) {
+  .stage--split,
+  .stage--gate {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  /* Below this width the document takes the stage, rather than squeezing a 420px
+     thread beside a 420px document; the pane carries a way back. */
+  .stage--split .thread {
+    display: none;
+  }
+
+  .pane__back {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--s-1);
+    padding: var(--s-1) var(--s-2);
+    border-radius: var(--r-sm);
+    color: var(--fg-2);
+    font-size: var(--text-xs);
+    font-weight: 500;
+  }
+}
+
+/* ================================================================ new spec */
+
+.empty {
+  display: grid;
+  place-items: center;
+  padding: var(--s-10) var(--s-6);
+  overflow-y: auto;
+  background:
+    radial-gradient(60rem 28rem at 50% -8rem, var(--accent-wash), transparent 70%), var(--bg);
+}
+
+.empty__inner {
+  display: grid;
+  gap: var(--s-4);
+  inline-size: 100%;
+  max-inline-size: 40rem;
+}
+
+.empty__eyebrow {
+  display: inline-flex;
+  align-items: center;
+  justify-self: center;
+  gap: var(--s-2);
+  margin: 0;
+  padding: var(--s-1) var(--s-3) var(--s-1) var(--s-2);
+  border: 1px solid var(--line);
+  border-radius: var(--r-full);
+  background: var(--bg-panel);
+  color: var(--fg-3);
+  font-size: var(--text-xs);
+  font-weight: 500;
+}
+
+/* Two bars, as in the rail's mark: a short grey one for what the model proposes and a
+   full green one for what code passed. The one verdict colour on the empty screen. */
+.empty__mark {
+  display: inline-grid;
+  gap: 2px;
+  inline-size: 12px;
+}
+
+.empty__mark::before,
+.empty__mark::after {
+  content: '';
+  block-size: 3px;
+  border-radius: 1px;
+}
+
+.empty__mark::before {
+  inline-size: 70%;
+  background: var(--fg-4);
+}
+
+.empty__mark::after {
+  background: var(--pass);
+}
+
+.empty__code {
+  justify-self: center;
+  margin: 0;
+  color: var(--fg-3);
+  font-family: var(--mono);
+  font-size: var(--text-xs);
+}
+
+.empty__title {
+  margin: 0;
+  font-size: clamp(var(--text-2xl), 3.4vw, 2.25rem);
+  font-weight: 600;
+  line-height: 1.12;
+  letter-spacing: var(--track-tighter);
+  text-align: center;
+  text-wrap: balance;
+}
+
+.empty__lede {
+  max-inline-size: 34rem;
+  margin: 0 auto var(--s-2);
+  color: var(--fg-3);
+  font-size: var(--text-md);
+  line-height: 1.6;
+  text-align: center;
+  text-wrap: pretty;
+}
+
+/* Example requests: a label to scan by, then the request as it will be sent. Three
+   equal cards on a wide screen, a list on a narrow one. */
+.examples {
+  display: grid;
+  gap: var(--s-2);
+  margin-block-start: var(--s-2);
+}
+
+.examples__title {
+  margin: 0;
+  color: var(--fg-4);
+  font-size: var(--text-2xs);
+  font-weight: 600;
+  letter-spacing: var(--track-caps);
+  text-transform: uppercase;
+}
+
+.examples__list {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(11rem, 1fr));
+  gap: var(--s-2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.examples__list > li {
+  display: grid;
+}
+
+button.examples__item {
+  display: grid;
+  align-content: start;
+  gap: var(--s-1);
+  inline-size: 100%;
+  padding: var(--s-3);
+  border: 1px solid var(--line);
+  border-radius: var(--r-md);
+  background: var(--bg-panel);
+  color: var(--fg-2);
+  font-size: var(--text-xs);
+  line-height: 1.5;
+  text-align: start;
+  cursor: pointer;
+  transition:
+    border-color var(--dur-fast) var(--ease),
+    box-shadow var(--dur-fast) var(--ease),
+    transform var(--dur-fast) var(--ease);
+}
+
+button.examples__item:hover {
+  border-color: var(--line-2);
+  box-shadow: var(--shadow-2);
+  color: var(--fg);
+}
+
+button.examples__item:active {
+  transform: translateY(1px);
+}
+
+.examples__label {
+  color: var(--fg);
+  font-size: var(--text-sm);
+  font-weight: 600;
+  letter-spacing: -0.005em;
+}
+
+.examples__text {
+  display: -webkit-box;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3;
+  line-clamp: 3;
+}
+
+.empty__actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: var(--s-2);
+}
+
+.steps {
+  margin-block-start: var(--s-4);
+  padding-block-start: var(--s-5);
+  border-block-start: 1px solid var(--line);
+}
+
+.steps__title {
+  margin: 0 0 var(--s-3);
+  color: var(--fg-4);
+  font-size: var(--text-2xs);
+  font-weight: 600;
+  letter-spacing: var(--track-caps);
+  text-transform: uppercase;
+}
+
+.steps__list {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(11rem, 1fr));
+  gap: var(--s-3);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  counter-reset: step;
+}
+
+.steps__item {
+  display: grid;
+  align-content: start;
+  gap: var(--s-1);
+  padding: var(--s-3) var(--s-4) var(--s-4);
+  border: 1px solid var(--line);
+  border-radius: var(--r-md);
+  background: var(--bg-panel);
+  color: var(--fg-3);
+  font-size: var(--text-xs);
+  line-height: 1.5;
+  counter-increment: step;
+}
+
+.steps__item::before {
+  content: counter(step, decimal-leading-zero);
+  color: var(--accent-fg);
+  font-family: var(--mono);
+  font-size: var(--text-xs);
+}
+
+.steps__item strong {
+  color: var(--fg);
+  font-size: var(--text-sm);
+  font-weight: 600;
+}
+
+/* ---------------------------------------------------------------- composer */
+
+.composer {
+  display: grid;
+  gap: var(--s-2);
+  padding: var(--s-3);
+  border: 1px solid var(--line-2);
+  border-radius: var(--r-lg);
+  background: var(--bg-panel);
+  box-shadow: var(--shadow-2);
+  transition:
+    border-color var(--dur) var(--ease),
+    box-shadow var(--dur) var(--ease);
+}
+
+.composer:focus-within {
+  border-color: var(--accent);
+  box-shadow:
+    0 0 0 3px var(--accent-wash),
+    var(--shadow-2);
+}
+
+.composer__input {
+  inline-size: 100%;
+  min-block-size: 5rem;
+  max-block-size: 20rem;
+  padding: var(--s-1);
+  border: 0;
+  background: none;
+  color: var(--fg);
+  font: inherit;
+  font-size: var(--text-md);
+  line-height: 1.6;
+  resize: none;
+  outline: none;
+  overflow-y: auto;
+}
+
+.composer__input::placeholder {
+  color: var(--fg-4);
+}
+
+.composer__repo {
+  inline-size: 100%;
+  padding: var(--s-2) var(--s-3);
+  border: 1px solid var(--line);
+  border-radius: var(--r-sm);
+  background: var(--bg-sunken);
+  color: var(--fg);
+  font-size: var(--text-sm);
+  outline: none;
+}
+
+.composer__repo:focus {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 3px var(--accent-wash);
+}
+
+.composer__bar {
+  display: flex;
+  align-items: center;
+  gap: var(--s-2);
+}
+
+.composer__modes {
+  display: flex;
+  flex: none;
+  gap: 2px;
+  padding: 2px;
+  border-radius: var(--r-sm);
+  background: var(--bg-sunken);
+  box-shadow: inset 0 0 0 1px var(--line);
+}
+
+.composer__mode {
+  padding: var(--s-1) var(--s-3);
+  border: 0;
+  border-radius: var(--r-xs);
+  background: none;
+  color: var(--fg-3);
+  font-size: var(--text-xs);
+  font-weight: 500;
+  cursor: pointer;
+  transition:
+    background var(--dur-fast) var(--ease),
+    color var(--dur-fast) var(--ease);
+}
+
+.composer__mode.is-on {
+  background: var(--bg-panel);
+  box-shadow: var(--shadow-1);
+  color: var(--fg);
+}
+
+.composer__hint {
+  min-inline-size: 0;
+  color: var(--fg-4);
+  font-size: var(--text-xs);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.composer__send {
+  display: grid;
+  place-items: center;
+  inline-size: 2rem;
+  block-size: 2rem;
+  flex: none;
+  margin-inline-start: auto;
+  border: 0;
+  border-radius: var(--r-sm);
+  background: var(--accent);
+  color: var(--on-accent);
+  font-size: var(--text-md);
+  font-weight: 600;
+  cursor: pointer;
+  transition: transform var(--dur-fast) var(--ease);
+}
+
+.composer__send:not(:disabled):active {
+  transform: translateY(1px);
+}
+
+.composer__send:not(:disabled):hover {
+  background: var(--accent-hover);
+}
+
+.composer__send:disabled {
+  background: var(--bg-active);
+  color: var(--fg-3);
+  cursor: not-allowed;
+}
+
+/* Pending keeps the accent: the press was accepted and the request is on its way, which
+   is a different thing from "cannot send". */
+.composer__send.is-pending:disabled {
+  background: var(--accent);
+  color: var(--on-accent);
+  cursor: progress;
+}
+
+.composer__spin {
+  inline-size: 14px;
+  block-size: 14px;
+  border: 1.5px solid currentColor;
+  border-inline-end-color: transparent;
+  border-radius: var(--r-full);
+  animation: spin 0.8s linear infinite;
+}
+
+@keyframes spin {
+  to {
+    transform: rotate(1turn);
+  }
+}
+
+/* Under the box: why the button is off, or how to send. Quiet until it is ready. */
+.composer__status {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--s-3);
+  margin: 0;
+  padding: 0 var(--s-1);
+  color: var(--fg-4);
+  font-size: var(--text-2xs);
+}
+
+.composer__ready {
+  color: var(--fg-3);
+}
+
+.composer__count {
+  font-family: var(--mono);
+}
+
+.composer__error {
+  margin-block-start: var(--s-1);
+}
+
+/* ================================================================ thread */
+
+.thread {
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr) auto;
+  min-block-size: 0;
+  min-inline-size: 0;
+  container-type: inline-size;
+  container-name: thread;
+}
+
+/* ---------------------------------------------------------------- header */
+
+.thead {
+  display: grid;
+  gap: var(--s-4);
+  padding: var(--s-4) var(--s-6) var(--s-3);
+  border-block-end: 1px solid var(--line);
+  background: var(--bg);
+}
+
+.thead__row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: var(--s-3) var(--s-6);
+}
+
+.thead__main {
+  display: grid;
+  gap: var(--s-2);
+  flex: 1 1 22rem;
+  min-inline-size: 0;
+}
+
+.thead__title {
+  margin: 0;
+  color: var(--fg);
+  font-size: var(--text-lg);
+  font-weight: 600;
+  line-height: 1.35;
+  letter-spacing: var(--track-tight);
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
+  overflow: hidden;
+  text-wrap: pretty;
+}
+
+.thead__chips {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--s-2);
+}
+
+.thead__side {
+  display: flex;
+  align-items: center;
+  gap: var(--s-5);
+  flex: none;
+}
+
+.thead__stats {
+  display: flex;
+  gap: var(--s-5);
+  margin: 0;
+}
+
+.thead__stats > div {
+  display: grid;
+  gap: 1px;
+  justify-items: end;
+}
+
+.thead__stats dt {
+  color: var(--fg-4);
+  font-size: var(--text-2xs);
+  font-weight: 500;
+  letter-spacing: var(--track-caps);
+  text-transform: uppercase;
+}
+
+.thead__stats dd {
+  margin: 0;
+  color: var(--fg);
+  font-family: var(--mono);
+  font-size: var(--text-sm);
+}
+
+/* The way into the gate record: a counter that only code can move. */
+.gateLink {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--s-2);
+  min-block-size: 2rem;
+  padding: 0 var(--s-3);
+  border: 1px solid var(--line-2);
+  border-radius: var(--r-sm);
+  background: var(--bg-panel);
+  box-shadow: var(--shadow-1);
+  color: var(--fg);
+  font-size: var(--text-xs);
+  font-weight: 600;
+  transition: border-color var(--dur-fast) var(--ease);
+}
+
+.gateLink:hover {
+  border-color: var(--fg-4);
+}
+
+.gateLink[aria-current='page'] {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 3px var(--accent-wash);
+}
+
+.gateLink__label {
+  color: var(--fg-3);
+  font-size: var(--text-2xs);
+  letter-spacing: var(--track-caps);
+  text-transform: uppercase;
+}
+
+.gateLink__count {
+  font-family: var(--mono);
+  font-size: var(--text-sm);
+}
+
+.gateLink.is-done .gateLink__count {
+  color: var(--pass);
+}
+
+.chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 2px var(--s-2);
+  border: 1px solid var(--line);
+  border-radius: var(--r-full);
+  background: var(--bg-panel);
+  color: var(--fg-2);
+  font-size: var(--text-xs);
+  font-weight: 500;
+  white-space: nowrap;
+}
+
+.chip__dot {
+  inline-size: 6px;
+  block-size: 6px;
+  border-radius: var(--r-full);
+  background: var(--none);
+}
+
+.chip--wait {
+  border-color: var(--warn-line);
+  background: var(--warn-wash);
+  color: var(--warn);
+}
+
+.chip--wait .chip__dot {
+  background: var(--warn);
+}
+
+.chip--live .chip__dot {
+  background: var(--accent);
+}
+
+.chip--done {
+  border-color: var(--pass-line);
+  background: var(--pass-wash);
+  color: var(--pass);
+}
+
+.chip--done .chip__dot {
+  background: var(--pass);
+}
+
+.chip--fail {
+  border-color: var(--fail-line);
+  background: var(--fail-wash);
+  color: var(--fail);
+}
+
+.chip--fail .chip__dot {
+  background: var(--fail);
+}
+
+.chip--quiet {
+  border-color: transparent;
+  background: none;
+  color: var(--fg-3);
+}
+
+/* ---------------------------------------------------------------- stage strip */
+
+.stepper {
+  margin-inline: calc(var(--s-2) * -1);
+}
+
+.stepper__list {
+  display: grid;
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.step {
+  position: relative;
+  min-inline-size: 0;
+}
+
+/* The connector from this node to the next, drawn on the node's row. Green once the
+   stage it leaves is done, so the strip reads as "how far code has signed off". */
+.step::after {
+  content: '';
+  position: absolute;
+  inset-block-start: calc(var(--s-2) + 9px);
+  inset-inline: calc(var(--s-2) + 24px) calc(var(--s-1) * -1);
+  block-size: 1px;
+  background: var(--line-2);
+}
+
+.step:last-child::after {
+  display: none;
+}
+
+.step--done::after {
+  background: var(--pass-line);
+}
+
+.step__hit {
+  position: relative;
+  z-index: 1;
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: start;
+  gap: var(--s-2);
+  padding: var(--s-2);
+  border-radius: var(--r-md);
+  transition: background var(--dur-fast) var(--ease);
+}
+
+a.step__hit:hover {
+  background: var(--bg-hover);
+}
+
+.step__node {
+  display: grid;
+  place-items: center;
+  inline-size: 18px;
+  block-size: 18px;
+  border: 1px solid var(--line-2);
+  border-radius: var(--r-full);
+  background: var(--bg);
+  color: var(--fg-4);
+  box-shadow: 0 0 0 3px var(--bg);
+}
+
+.step__num {
+  font-family: var(--mono);
+  font-size: 10px;
+  line-height: 1;
+}
+
+.step--done .step__node {
+  border-color: var(--pass);
+  background: var(--pass);
+  color: var(--glyph-ink);
+}
+
+.step--current .step__node {
+  border: 1.5px solid var(--accent);
+  color: var(--accent-fg);
+  box-shadow:
+    0 0 0 3px var(--bg),
+    0 0 0 5px var(--accent-wash);
+}
+
+.step--wait .step__node {
+  border: 1.5px solid var(--warn);
+  color: var(--warn);
+  box-shadow:
+    0 0 0 3px var(--bg),
+    0 0 0 5px var(--warn-wash);
+}
+
+.step--failed .step__node {
+  border-color: var(--fail);
+  background: var(--fail);
+  color: var(--glyph-ink);
+}
+
+.step--skipped .step__node {
+  border-style: dashed;
+}
+
+.step__text {
+  display: grid;
+  min-inline-size: 0;
+  line-height: 1.3;
+}
+
+.step__label {
+  max-inline-size: 100%;
+  color: var(--fg-3);
+  font-size: var(--text-xs);
+  font-weight: 600;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.step--done .step__label,
+.step--current .step__label,
+.step--wait .step__label,
+.step--failed .step__label {
+  color: var(--fg);
+}
+
+.step__note {
+  color: var(--fg-4);
+  font-size: var(--text-2xs);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.step--wait .step__note {
+  color: var(--warn);
+}
+
+.step--failed .step__note {
+  color: var(--fail);
+}
+
+.step__hash {
+  justify-self: start;
+  margin-block-start: 2px;
+  padding: 0 4px;
+  border-radius: var(--r-xs);
+  background: var(--bg-sunken);
+  box-shadow: inset 0 0 0 1px var(--line);
+  color: var(--fg-3);
+  font-size: 10px;
+  letter-spacing: 0.01em;
+}
+
+/* A narrow thread column (document open beside it, or a small window): the strip keeps
+   its six nodes and names and drops the second lines, which stay in each link's
+   accessible name and are one click away in the pane. */
+@container thread (max-width: 44rem) {
+  .step__note,
+  .step__hash {
+    position: absolute !important;
+    inline-size: 1px;
+    block-size: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+
+  .step__hit {
+    grid-template-columns: 1fr;
+    justify-items: center;
+    text-align: center;
+  }
+
+  .step::after {
+    inset-inline: calc(50% + 14px) calc(-50% + 14px);
+  }
+}
+
+/* Narrower still (a phone): six names cannot fit, so only the current stage is named on
+   screen. The others keep their node, and their name stays in the accessible text. */
+@container thread (max-width: 30rem) {
+  .step:not([aria-current='step']) .step__label {
+    position: absolute !important;
+    inline-size: 1px;
+    block-size: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+
+  /* The one remaining name may spill into its neighbours' empty space. */
+  .step[aria-current='step'] .step__label {
+    overflow: visible;
+  }
+}
+
+/* ---------------------------------------------------------------- conversation */
+
+.thread__scroll {
+  overflow-x: hidden;
+  overflow-y: auto;
+  padding: var(--s-6);
+  scrollbar-width: thin;
+  scrollbar-color: var(--line-2) transparent;
+}
+
+/* A timeline: one rule down the gutter, and every item hangs a node on it. The rule is
+   what makes a sequence of state changes read as a sequence. */
+.thread__list {
+  position: relative;
+  display: grid;
+  gap: var(--s-4);
+  max-inline-size: var(--measure);
+  margin: 0 auto;
+  padding: 0 0 0 var(--s-8);
+  list-style: none;
+}
+
+.thread__list::before {
+  content: '';
+  position: absolute;
+  inset-block: var(--s-2);
+  inset-inline-start: 11px;
+  inline-size: 1px;
+  background: var(--line);
+}
+
+.thread__list > li {
+  position: relative;
+}
+
+.msg {
+  display: grid;
+  gap: var(--s-1);
+}
+
+.msg__node {
+  position: absolute;
+  inset-block-start: 1px;
+  inset-inline-start: calc(var(--s-8) * -1 + 4px);
+  inline-size: 15px;
+  block-size: 15px;
+  border: 1px solid var(--line-2);
+  border-radius: var(--r-xs);
+  background: var(--bg-panel);
+  box-shadow: 0 0 0 4px var(--bg);
+}
+
+.msg--user .msg__node {
+  border-color: var(--fg);
+  background: var(--fg);
+}
+
+/* An agent question: a round node, so it reads apart from your square and a document's. */
+.msg--agent:not(.msg--artifact) .msg__node {
+  border-radius: var(--r-full);
+}
+
+/* A question still waiting on you: the node takes the amber of "your turn", the one
+   state this design lets pull the eye. Answered, it goes back to grey. */
+.msg--ask.is-open .msg__node {
+  border-color: var(--warn);
+  background: var(--warn-wash);
+}
+
+.msg--ask.is-open .msg__who {
+  color: var(--warn);
+}
+
+.msg--artifact .msg__node {
+  border-color: var(--accent);
+  background: var(--accent-wash);
+}
+
+.msg__who {
+  color: var(--fg-3);
+  font-size: var(--text-xs);
+  font-weight: 600;
+}
+
+.msg--user .msg__body {
+  padding: var(--s-3) var(--s-4);
+  border: 1px solid var(--line);
+  border-radius: var(--r-md);
+  background: var(--bg-panel);
+  box-shadow: var(--shadow-1);
+}
+
+.msg__text {
+  margin: 0;
+  color: var(--fg);
+  font-size: var(--text-md);
+  line-height: 1.6;
+  white-space: pre-wrap;
+}
+
+.msg__why {
+  margin: var(--s-1) 0 var(--s-2);
+  color: var(--fg-3);
+  font-size: var(--text-sm);
+}
+
+.msg__tags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--s-1);
+  margin-block-start: var(--s-3);
+}
+
+.tag {
+  padding: 1px 6px;
+  border: 1px solid var(--line);
+  border-radius: var(--r-xs);
+  background: var(--bg-sunken);
+  color: var(--fg-3);
+  font-size: var(--text-2xs);
+}
+
+/* Activity: a state change and who caused it. Small, grey, and on the rule. */
+.act {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  color: var(--fg-3);
+  font-size: var(--text-xs);
+}
+
+.act__dot {
+  position: absolute;
+  inset-block-start: 5px;
+  inset-inline-start: calc(var(--s-8) * -1 + 8px);
+  inline-size: 7px;
+  block-size: 7px;
+  border-radius: var(--r-full);
+  background: var(--none);
+  box-shadow: 0 0 0 4px var(--bg);
+}
+
+.act--human .act__dot {
+  background: var(--accent);
+}
+
+.act--agent .act__dot {
+  background: var(--bg);
+  box-shadow:
+    inset 0 0 0 1.5px var(--fg-4),
+    0 0 0 4px var(--bg);
+}
+
+.act__text {
+  min-inline-size: 0;
+  color: var(--fg-2);
+}
+
+.act__by {
+  color: var(--fg-4);
+  overflow-wrap: anywhere;
+}
+
+.act__state {
+  display: inline-block;
+  margin-inline-start: var(--s-2);
+  padding: 0 5px;
+  border-radius: var(--r-xs);
+  background: var(--bg-sunken);
+  box-shadow: inset 0 0 0 1px var(--line);
+  color: var(--fg-4);
+  font-size: var(--text-2xs);
+  white-space: nowrap;
+}
+
+/* An artifact: a file card with real counts and the hash, and a handoff to the pane. */
+.card {
+  border: 1px solid var(--line);
+  border-radius: var(--r-md);
+  background: var(--bg-panel);
+  box-shadow: var(--shadow-1);
+  overflow: hidden;
+  transition:
+    border-color var(--dur) var(--ease),
+    box-shadow var(--dur) var(--ease);
+}
+
+.card.is-open {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 3px var(--accent-wash);
+}
+
+.card__head {
+  display: flex;
+  align-items: center;
+  gap: var(--s-2);
+  padding: var(--s-2) var(--s-3);
+}
+
+.card__name {
+  color: var(--fg);
+  font-size: var(--text-sm);
+  font-weight: 500;
+}
+
+.card__ver {
+  padding: 0 5px;
+  border-radius: var(--r-xs);
+  background: var(--bg-sunken);
+  color: var(--fg-3);
+  font-family: var(--mono);
+  font-size: var(--text-2xs);
+}
+
+.card__facts {
+  margin: 0;
+  padding: 0 var(--s-3) var(--s-3);
+  color: var(--fg-2);
+  font-size: var(--text-sm);
+}
+
+.card__foot {
+  display: flex;
+  align-items: center;
+  gap: var(--s-2);
+  padding: var(--s-2) var(--s-3);
+  border-block-start: 1px solid var(--line);
+  background: var(--bg-sunken);
+}
+
+.card__hash {
+  color: var(--fg-3);
+  font-size: var(--text-2xs);
+}
+
+.card__hash::before {
+  content: '#';
+  margin-inline-end: 2px;
+  color: var(--fg-4);
+}
+
+.card__open {
+  margin-inline-start: auto;
+  padding: 3px var(--s-3);
+  border-radius: var(--r-sm);
+  background: var(--fg);
+  color: var(--bg);
+  font-size: var(--text-xs);
+  font-weight: 600;
+  transition: opacity var(--dur-fast) var(--ease);
+}
+
+.card__open:hover {
+  opacity: 0.88;
+}
+
+.card__changes {
+  margin-inline-start: auto;
+  color: var(--accent-fg);
+  font-size: var(--text-xs);
+  font-weight: 500;
+}
+
+.card__changes:hover {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.card__changes + .card__open {
+  margin-inline-start: var(--s-1);
+}
+
+.answer {
+  margin-block-start: var(--s-2);
+  padding: var(--s-2) var(--s-3);
+  border-inline-start: 2px solid var(--accent);
+  border-radius: 0 var(--r-sm) var(--r-sm) 0;
+  background: var(--bg-panel);
+}
+
+.answer__who {
+  color: var(--fg-4);
+  font-size: var(--text-xs);
+}
+
+.answer__text {
+  margin: 2px 0 0;
+  font-size: var(--text-sm);
+}
+
+/* A decision: a person binding their name to bytes. Green when it is an approval,
+   amber otherwise, and the hash is always on it. */
+.dec {
+  display: grid;
+  gap: var(--s-1);
+  padding: var(--s-3);
+  border: 1px solid var(--warn-line);
+  border-radius: var(--r-md);
+  background: var(--warn-wash);
+}
+
+.dec--approve {
+  border-color: var(--pass-line);
+  background: var(--pass-wash);
+}
+
+.dec__dot {
+  position: absolute;
+  inset-block-start: var(--s-3);
+  inset-inline-start: calc(var(--s-8) * -1 + 5px);
+  inline-size: 13px;
+  block-size: 13px;
+  border-radius: var(--r-full);
+  background: var(--warn);
+  box-shadow: 0 0 0 4px var(--bg);
+}
+
+.dec--approve .dec__dot {
+  background: var(--pass);
+}
+
+.dec__body {
+  display: grid;
+  gap: var(--s-1);
+  min-inline-size: 0;
+}
+
+.dec__head {
+  color: var(--fg);
+  font-size: var(--text-sm);
+}
+
+.dec__comment {
+  margin: 0;
+  color: var(--fg-2);
+  font-size: var(--text-sm);
+}
+
+.dec__hash {
+  justify-self: start;
+  padding: 1px 6px;
+  border-radius: var(--r-xs);
+  background: var(--bg-panel);
+  color: var(--pass);
+  font-size: var(--text-2xs);
+}
+
+.dec:not(.dec--approve) .dec__hash {
+  color: var(--warn);
+}
+
+/* Implementation: Claude Code's work, and the way to what the gate made of it. */
+.work {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  padding: var(--s-3);
+  border: 1px solid var(--line);
+  border-radius: var(--r-md);
+  background: var(--bg-panel);
+}
+
+.work.is-done {
+  border-color: var(--pass-line);
+}
+
+.work__dot {
+  position: absolute;
+  inset-block-start: var(--s-3);
+  inset-inline-start: calc(var(--s-8) * -1 + 6px);
+  inline-size: 11px;
+  block-size: 11px;
+  border: 1.5px solid var(--accent);
+  border-radius: var(--r-xs);
+  background: var(--bg);
+  box-shadow: 0 0 0 4px var(--bg);
+}
+
+.work.is-done .work__dot {
+  border-color: var(--pass);
+  background: var(--pass);
+}
+
+.work__body {
+  display: grid;
+  gap: var(--s-1);
+  min-inline-size: 0;
+}
+
+.work__head {
+  display: flex;
+  align-items: baseline;
+  gap: var(--s-2);
+  min-inline-size: 0;
+}
+
+.work__key {
+  flex: none;
+  color: var(--accent-fg);
+  font-size: var(--text-xs);
+}
+
+.work.is-done .work__key {
+  color: var(--pass);
+}
+
+.work__title {
+  min-inline-size: 0;
+  color: var(--fg);
+  font-size: var(--text-sm);
+  font-weight: 500;
+}
+
+.work__what {
+  color: var(--fg-3);
+  font-size: var(--text-xs);
+}
+
+.work__gate {
+  color: var(--accent-fg);
+  font-weight: 500;
+  text-decoration: underline;
+  text-decoration-color: var(--line-2);
+  text-underline-offset: 3px;
+}
+
+.work__gate:hover {
+  text-decoration-color: currentColor;
+}
+
+.work__eviWrap {
+  margin-block-start: var(--s-1);
+}
+
+.work__eviPeek {
+  color: var(--fg-3);
+  font-size: var(--text-xs);
+  line-height: 1.5;
+  list-style: none;
+  cursor: pointer;
+}
+
+.work__eviPeek::-webkit-details-marker {
+  display: none;
+}
+
+.work__eviPeek::after {
+  content: ' Show all';
+  color: var(--accent-fg);
+  font-weight: 500;
+}
+
+.work__eviWrap[open] .work__eviPeek {
+  display: none;
+}
+
+.work__evidence {
+  margin: 0;
+  padding: var(--s-2) var(--s-3);
+  border-radius: var(--r-sm);
+  background: var(--bg-sunken);
+  color: var(--fg-2);
+  font-size: var(--text-xs);
+  line-height: 1.6;
+  white-space: pre-wrap;
+}
+
+/* ---------------------------------------------------------------- answering */
+
+.ans {
+  display: grid;
+  gap: var(--s-4);
+  margin-block-start: var(--s-3);
+  padding: var(--s-4);
+  border: 1px solid var(--warn-line);
+  border-radius: var(--r-md);
+  background: var(--bg-panel);
+}
+
+.ans__item {
+  display: grid;
+  gap: var(--s-2);
+}
+
+.ans__progress {
+  margin: 0;
+  color: var(--fg-3);
+  font-size: var(--text-xs);
+}
+
+.ans__progress .tabular {
+  color: var(--warn);
+  font-weight: 600;
+}
+
+.ans__q {
+  display: flex;
+  align-items: baseline;
+  gap: var(--s-2);
+  color: var(--fg);
+  font-size: var(--text-sm);
+  font-weight: 500;
+}
+
+.ans__n {
+  flex: none;
+  color: var(--fg-4);
+  font-family: var(--mono);
+  font-size: var(--text-2xs);
+  font-weight: 400;
+}
+
+.ans__item.is-done .ans__n {
+  color: var(--pass);
+}
+
+.ans__opts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--s-1);
+}
+
+.ans__opt {
+  padding: var(--s-1) var(--s-3);
+  border: 1px solid var(--line-2);
+  border-radius: var(--r-full);
+  background: var(--bg-panel);
+  color: var(--fg-2);
+  font-size: var(--text-xs);
+  cursor: pointer;
+}
+
+.ans__opt:hover {
+  border-color: var(--accent);
+  color: var(--fg);
+}
+
+.ans__opt.is-on {
+  border-color: var(--accent);
+  background: var(--accent-wash);
+  color: var(--accent-fg);
+}
+
+.ans__error {
+  margin: 0;
+}
+
+.ans__input,
+.decide__comment {
+  inline-size: 100%;
+  padding: var(--s-2) var(--s-3);
+  border: 1px solid var(--line-2);
+  border-radius: var(--r-sm);
+  background: var(--bg-panel);
+  color: var(--fg);
+  font: inherit;
+  font-size: var(--text-sm);
+  resize: vertical;
+  outline: none;
+}
+
+.ans__input:focus,
+.decide__comment:focus {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 3px var(--accent-wash);
+}
+
+/* ---------------------------------------------------------------- buttons */
+
+.btn,
+.ans__go,
+.decide__go,
+.tfoot__go {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--s-2);
+  min-block-size: 2rem;
+  padding: 0 var(--s-4);
+  border: 1px solid var(--line-2);
+  border-radius: var(--r-sm);
+  background: var(--bg-panel);
+  color: var(--fg);
+  font-size: var(--text-sm);
+  font-weight: 500;
+  cursor: pointer;
+  transition:
+    background var(--dur-fast) var(--ease),
+    border-color var(--dur-fast) var(--ease),
+    transform var(--dur-fast) var(--ease);
+}
+
+.btn:hover {
+  border-color: var(--fg-4);
+}
+
+.btn--accent,
+.ans__go,
+.decide__go,
+.tfoot__go {
+  border-color: transparent;
+  background: var(--accent);
+  color: var(--on-accent);
+  box-shadow: var(--shadow-1);
+}
+
+.btn--accent:hover,
+.ans__go:not(:disabled):hover,
+.decide__go:not(:disabled):hover,
+.tfoot__go:hover {
+  border-color: transparent;
+  background: var(--accent-hover);
+}
+
+.ans__go:not(:disabled):active,
+.decide__go:not(:disabled):active,
+.tfoot__go:not(:disabled):active {
+  transform: translateY(1px);
+}
+
+.ans__go:disabled,
+.decide__go:disabled,
+.tfoot__go:disabled {
+  background: var(--bg-active);
+  color: var(--fg-3);
+  box-shadow: none;
+  cursor: not-allowed;
+}
+
+.tfoot__go:disabled {
+  cursor: progress;
+}
+
+.ans__go {
+  justify-self: start;
+}
+
+/* ---------------------------------------------------------------- footer */
+
+.tfoot {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--s-3);
+  padding: var(--s-3) var(--s-6);
+  border-block-start: 1px solid var(--line);
+  background: var(--bg);
+}
+
+.tfoot__actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--s-2);
+}
+
+.tfoot__note {
+  margin: 0;
+  color: var(--fg-3);
+  font-size: var(--text-xs);
+}
+
+.tfoot__error {
+  flex-basis: 100%;
+  margin: 0;
+}
+
+/* A run in progress. */
+.live {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--s-3);
+  flex: 1 1 22rem;
+  padding: var(--s-2) var(--s-3);
+  border: 1px solid var(--line);
+  border-radius: var(--r-md);
+  background: var(--bg-panel);
+}
+
+.live.is-quiet {
+  border-color: var(--warn-line);
+  background: var(--warn-wash);
+}
+
+.live__dot {
+  position: relative;
+  inline-size: 8px;
+  block-size: 8px;
+  flex: none;
+  margin-block-start: 6px;
+  border-radius: var(--r-full);
+  background: var(--accent);
+}
+
+/* The one continuous animation in the workspace, because "still running" is a state
+   that is otherwise indistinguishable from "stopped". Off under reduced motion. */
+.live__dot::after {
+  content: '';
+  position: absolute;
+  inset: -4px;
+  border: 1.5px solid var(--accent);
+  border-radius: inherit;
+  opacity: 0;
+  animation: live-ring 1.8s var(--ease) infinite;
+}
+
+.live.is-quiet .live__dot {
+  background: var(--warn);
+}
+
+.live.is-quiet .live__dot::after {
+  animation: none;
+}
+
+.live__body {
+  display: grid;
+  gap: 2px;
+  min-inline-size: 0;
+}
+
+.live__row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: var(--s-1) var(--s-3);
+  margin: 0;
+}
+
+.live__what {
+  color: var(--fg);
+  font-size: var(--text-sm);
+  font-weight: 500;
+}
+
+.live__meta {
+  color: var(--fg-3);
+  font-family: var(--mono);
+  font-size: var(--text-xs);
+  font-variant-numeric: tabular-nums;
+}
+
+.live__note {
+  margin: 0;
+  color: var(--fg-3);
+  font-size: var(--text-xs);
+}
+
+.live__link {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--accent-fg);
+  font-size: inherit;
+  font-weight: 500;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  cursor: pointer;
+}
+
+@keyframes live-ring {
+  0% {
+    transform: scale(0.6);
+    opacity: 0.7;
+  }
+  100% {
+    transform: scale(1.5);
+    opacity: 0;
+  }
+}
+
+/* ================================================================ pane */
+
+.pane {
+  display: flex;
+  flex-direction: column;
+  min-block-size: 0;
+  min-inline-size: 0;
+  border-inline-start: 1px solid var(--line);
+  background: var(--bg-panel);
+}
+
+.pane__head {
+  display: flex;
+  align-items: center;
+  gap: var(--s-2);
+  min-block-size: 3rem;
+  padding: var(--s-2) var(--s-4);
+  border-block-end: 1px solid var(--line);
+}
+
+.pane__name {
+  color: var(--fg);
+  font-size: var(--text-sm);
+  font-weight: 600;
+}
+
+.pane__versions {
+  display: flex;
+  gap: 2px;
+  margin-inline-start: auto;
+  padding: 2px;
+  border-radius: var(--r-sm);
+  background: var(--bg-sunken);
+}
+
+.pane__ver {
+  padding: 1px var(--s-2);
+  border-radius: var(--r-xs);
+  color: var(--fg-3);
+  font-family: var(--mono);
+  font-size: var(--text-2xs);
+}
+
+.pane__ver.is-on {
+  background: var(--bg-panel);
+  box-shadow: var(--shadow-1);
+  color: var(--fg);
+}
+
+/* Document or changes: the same segmented shape as the version picker, words not
+   numbers. It follows the versions, so the head reads "which version, shown how", and
+   only appears when there is a version before this one (so the picker is always there). */
+.pane__views {
+  display: flex;
+  gap: 2px;
+  padding: 2px;
+  border-radius: var(--r-sm);
+  background: var(--bg-sunken);
+}
+
+.pane__view {
+  padding: 1px var(--s-2);
+  border-radius: var(--r-xs);
+  color: var(--fg-3);
+  font-size: var(--text-2xs);
+  font-weight: 500;
+}
+
+.pane__view:hover:not(.is-on) {
+  color: var(--fg);
+}
+
+.pane__view.is-on {
+  background: var(--bg-panel);
+  box-shadow: var(--shadow-1);
+  color: var(--fg);
+}
+
+.pane__live {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin-inline-start: auto;
+  color: var(--fg-3);
+  font-size: var(--text-xs);
+}
+
+.pane__live::before {
+  content: '';
+  inline-size: 6px;
+  block-size: 6px;
+  border-radius: var(--r-full);
+  background: var(--none);
+}
+
+.pane__live.is-on::before {
+  background: var(--accent);
+  box-shadow: 0 0 0 3px var(--accent-wash);
+}
+
+.pane__refresh {
+  padding: 2px var(--s-2);
+  border: 1px solid var(--line-2);
+  border-radius: var(--r-sm);
+  background: var(--bg-panel);
+  color: var(--fg-2);
+  font-size: var(--text-xs);
+  cursor: pointer;
+}
+
+.pane__refresh:hover:not(:disabled) {
+  border-color: var(--fg-4);
+  color: var(--fg);
+}
+
+.pane__refresh:disabled {
+  color: var(--fg-3);
+  cursor: progress;
+}
+
+.pane__close {
+  display: grid;
+  place-items: center;
+  inline-size: 28px;
+  block-size: 28px;
+  border-radius: var(--r-sm);
+  color: var(--fg-3);
+  font-size: var(--text-sm);
+}
+
+.pane__name + .pane__close {
+  margin-inline-start: auto;
+}
+
+.pane__close:hover {
+  background: var(--bg-hover);
+  color: var(--fg);
+}
+
+.pane__error {
+  margin: var(--s-3) var(--s-4) 0;
+}
+
+.pane__doc {
+  flex: 1 1 auto;
+  min-block-size: 0;
+  padding: var(--s-5) var(--s-6) var(--s-10);
+  overflow-y: auto;
+  scrollbar-width: thin;
+  scrollbar-color: var(--line-2) transparent;
+  font-size: var(--text-md);
+  line-height: 1.65;
+}
+
+.pane--gate .pane__doc {
+  background: var(--bg);
+}
+
+.pane__note {
+  padding: var(--s-3) var(--s-4);
+  border-block-start: 1px solid var(--line);
+  color: var(--fg-2);
+  font-size: var(--text-xs);
+}
+
+.pane__note--quiet {
+  color: var(--fg-3);
+}
+
+.pane__note a {
+  color: var(--accent-fg);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+/* The hash an approval binds to: always visible, first twelve characters, copyable. */
 .hashRow {
   display: flex;
   align-items: center;
-  gap: 0.55rem;
-  padding: 0.4rem 0.9rem;
-  border-bottom: 1px solid var(--ws-line);
-  background: var(--ws-sunken);
+  gap: var(--s-2);
+  padding: var(--s-2) var(--s-4);
+  border-block-end: 1px solid var(--line);
+  background: var(--bg-sunken);
 }
 
 .hashRow__label {
-  font-size: var(--ws-t-xs);
+  color: var(--fg-4);
+  font-size: var(--text-2xs);
+  font-weight: 600;
+  letter-spacing: var(--track-caps);
   text-transform: uppercase;
-  letter-spacing: 0.06em;
-  color: var(--ws-faint);
 }
 
 .hashRow__value {
   display: inline-flex;
-  align-items: baseline;
-  gap: 0.3rem;
-  padding: 0.1rem 0.4rem;
-  margin-inline-start: -0.4rem;
-  border: 1px solid transparent;
-  border-radius: var(--ws-r-sm);
-  background: none;
-  color: var(--ws-ink-soft);
-  font-family: var(--ws-mono);
-  font-size: var(--ws-t-xs);
-  cursor: pointer;
+  align-items: center;
+  gap: 2px;
+  padding: 2px var(--s-2);
+  border: 1px solid var(--line-2);
+  border-radius: var(--r-sm);
+  background: var(--bg-panel);
+  color: var(--fg);
+  font-size: var(--text-xs);
+  cursor: copy;
 }
 
 .hashRow__value:hover {
-  border-color: var(--ws-line);
-  background: var(--ws-raised);
-}
-
-.hashRow__value:focus-visible {
-  outline: 2px solid var(--ws-accent);
-  outline-offset: 1px;
+  border-color: var(--fg-4);
 }
 
 .hashRow__ell {
-  color: var(--ws-faint);
+  color: var(--fg-4);
 }
 
 .hashRow__state {
-  font-family: var(--ws-font);
-  font-size: var(--ws-t-xs);
-  color: var(--ws-faint);
-}
-
-.hashRow__value:hover .hashRow__state {
-  color: var(--ws-accent);
+  margin-inline-start: var(--s-2);
+  color: var(--fg-3);
+  font-size: var(--text-2xs);
 }
 
 .hashRow__state.is-on {
-  color: var(--ws-ok);
+  color: var(--pass);
 }
 
-/* ----------------------------------------------------------- reduced motion */
+/* ---------------------------------------------------------------- document */
 
-/*
- * The workspace has few animations, but someone who has asked their system for less
- * motion should get none: this is a tool people read for an hour, and a pulsing
- * indicator is exactly the thing that request exists to switch off.
- */
+.pane__doc > * + * {
+  margin-block-start: var(--s-3);
+}
+
+.pane__doc h1 {
+  margin: 0;
+  font-size: var(--text-xl);
+  font-weight: 600;
+  letter-spacing: var(--track-tight);
+}
+
+.pane__doc h2 {
+  margin: var(--s-8) 0 0;
+  font-size: var(--text-lg);
+  font-weight: 600;
+  letter-spacing: var(--track-tight);
+}
+
+.pane__doc h3 {
+  margin: var(--s-5) 0 0;
+  font-size: var(--text-md);
+  font-weight: 600;
+}
+
+.pane__doc h4 {
+  margin: var(--s-4) 0 0;
+  color: var(--fg-3);
+  font-size: var(--text-2xs);
+  font-weight: 600;
+  letter-spacing: var(--track-caps);
+  text-transform: uppercase;
+}
+
+.pane__doc p {
+  margin: 0;
+  color: var(--fg-2);
+}
+
+.pane__doc strong {
+  color: var(--fg);
+  font-weight: 600;
+}
+
+.pane__doc :not(pre) > code {
+  padding: 0.05em 0.3em;
+  border-radius: var(--r-xs);
+  background: var(--bg-sunken);
+  box-shadow: inset 0 0 0 1px var(--line);
+  color: var(--fg);
+}
+
+.doc__list {
+  display: grid;
+  gap: var(--s-1);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  color: var(--fg-2);
+}
+
+.doc__list li {
+  position: relative;
+  padding-inline-start: var(--s-4);
+}
+
+.doc__list li::before {
+  content: '';
+  position: absolute;
+  inset-inline-start: 2px;
+  inset-block-start: 0.7em;
+  inline-size: 5px;
+  block-size: 1px;
+  background: var(--fg-4);
+}
+
+.doc__tableWrap {
+  overflow-x: auto;
+  border: 1px solid var(--line);
+  border-radius: var(--r-md);
+}
+
+.doc__table {
+  inline-size: 100%;
+  border-collapse: collapse;
+  font-size: var(--text-sm);
+}
+
+.doc__table th,
+.doc__table td {
+  padding: var(--s-2) var(--s-3);
+  border-block-end: 1px solid var(--line);
+  text-align: start;
+  vertical-align: top;
+}
+
+.doc__table thead th {
+  position: sticky;
+  inset-block-start: 0;
+  background: var(--bg-sunken);
+  color: var(--fg-3);
+  font-size: var(--text-2xs);
+  font-weight: 600;
+  letter-spacing: var(--track-caps);
+  text-transform: uppercase;
+  white-space: nowrap;
+}
+
+.doc__table tbody tr:last-child td {
+  border-block-end: 0;
+}
+
+/* ---------------------------------------------------------------- changes */
+
+.diff {
+  display: grid;
+  gap: var(--s-4);
+}
+
+.diff__head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--s-1) var(--s-4);
+  padding-block-end: var(--s-3);
+  border-block-end: 1px solid var(--line);
+}
+
+.pane__doc .diff__sum,
+.pane__doc .diff__between {
+  margin: 0;
+  font-size: var(--text-xs);
+}
+
+.pane__doc .diff__sum {
+  color: var(--fg-2);
+}
+
+.diff__add {
+  color: var(--accent-fg);
+  font-family: var(--mono);
+  font-weight: 600;
+}
+
+.diff__del {
+  color: var(--fg-3);
+  font-family: var(--mono);
+  font-weight: 600;
+}
+
+.pane__doc .diff__between {
+  color: var(--fg-4);
+}
+
+.pane__doc .diff__between code {
+  color: var(--fg-2);
+}
+
+.diff__hunk {
+  border: 1px solid var(--line);
+  border-radius: var(--r-md);
+  background: var(--bg-panel);
+  overflow: hidden;
+}
+
+.pane__doc .diff__range {
+  margin: 0;
+  padding: var(--s-1) var(--s-3);
+  border-block-end: 1px solid var(--line);
+  background: var(--bg-sunken);
+  color: var(--fg-4);
+  font-size: var(--text-2xs);
+}
+
+.pane__doc .diff__range code {
+  padding: 0;
+  background: none;
+  box-shadow: none;
+  color: inherit;
+}
+
+.diff__lines {
+  margin: 0;
+  padding: var(--s-1) 0;
+  list-style: none;
+  font-family: var(--mono);
+  font-size: var(--text-xs);
+  line-height: 1.6;
+  font-variant-ligatures: none;
+}
+
+.diff__line {
+  display: grid;
+  grid-template-columns: 2.5rem 2.5rem 1.25rem minmax(0, 1fr);
+}
+
+.diff__no {
+  padding-inline-end: var(--s-2);
+  color: var(--fg-4);
+  text-align: end;
+  font-variant-numeric: tabular-nums;
+  user-select: none;
+}
+
+.diff__sign {
+  color: var(--fg-4);
+  text-align: center;
+  user-select: none;
+}
+
+.diff__text {
+  padding-inline-end: var(--s-3);
+  color: var(--fg-2);
+  text-decoration: none;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+/* Added: the accent wash. Not green — green means code passed something. */
+.diff__line--add {
+  background: var(--accent-wash);
+}
+
+.diff__line--add .diff__sign,
+.diff__line--add .diff__text {
+  color: var(--accent-fg);
+}
+
+/* Removed: struck through in grey on the sunken well. Not red — red means refused. */
+.diff__line--remove {
+  background: var(--bg-sunken);
+}
+
+.diff__line--remove .diff__text {
+  color: var(--fg-3);
+  text-decoration: line-through;
+  text-decoration-color: var(--fg-4);
+}
+
+/* ---------------------------------------------------------------- decision */
+
+.decide {
+  display: grid;
+  gap: var(--s-2);
+  padding: var(--s-3) var(--s-4) var(--s-4);
+  border-block-start: 1px solid var(--line);
+  background: var(--bg-panel);
+  box-shadow: 0 -8px 24px -16px rgb(0 0 0 / 0.2);
+}
+
+.decide__row {
+  display: flex;
+  gap: 2px;
+  padding: 2px;
+  border-radius: var(--r-sm);
+  background: var(--bg-sunken);
+  box-shadow: inset 0 0 0 1px var(--line);
+}
+
+.decide__opt {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  flex: 1;
+  padding: var(--s-1) var(--s-2);
+  border: 0;
+  border-radius: var(--r-xs);
+  background: none;
+  color: var(--fg-3);
+  font-size: var(--text-xs);
+  font-weight: 500;
+  cursor: pointer;
+  transition:
+    background var(--dur-fast) var(--ease),
+    color var(--dur-fast) var(--ease);
+}
+
+.decide__opt:hover:not(.is-on) {
+  color: var(--fg-2);
+}
+
+.decide__opt.is-on {
+  background: var(--bg-panel);
+  box-shadow: var(--shadow-1);
+  color: var(--fg);
+}
+
+/* The verdict each choice records, as a dot. Hollow until chosen, so only the selected
+   decision carries colour. */
+.decide__dot {
+  inline-size: 7px;
+  block-size: 7px;
+  flex: none;
+  border-radius: var(--r-full);
+  box-shadow: inset 0 0 0 1.5px var(--none);
+}
+
+.decide__opt--pass.is-on .decide__dot {
+  background: var(--pass);
+  box-shadow: none;
+}
+
+.decide__opt--warn.is-on .decide__dot {
+  background: var(--warn);
+  box-shadow: none;
+}
+
+.decide__opt--fail.is-on .decide__dot {
+  background: var(--fail);
+  box-shadow: none;
+}
+
+.decide__hint {
+  margin: 0;
+  color: var(--fg-3);
+  font-size: var(--text-xs);
+}
+
+.decide__go {
+  min-block-size: 2.25rem;
+}
+
+/* Sending a spec back is a decision too, but not the one the screen is built to make
+   easy: it gets a plain button, and the accent stays on approving. */
+.decide__go--quiet {
+  border-color: var(--line-2);
+  background: var(--bg-panel);
+  color: var(--fg);
+  box-shadow: var(--shadow-1);
+}
+
+.decide__go--quiet:not(:disabled):hover {
+  border-color: var(--fg-4);
+  background: var(--bg-panel);
+}
+
+.decide__binds {
+  margin: 0;
+  color: var(--fg-4);
+  font-size: var(--text-2xs);
+  text-align: center;
+}
+
+.decide__binds code {
+  color: var(--fg-2);
+}
+
+.decide__error {
+  margin: 0;
+}
+
+/* ---------------------------------------------------------------- grounding */
+
+.ground {
+  margin-block-end: var(--s-5);
+  padding: var(--s-4);
+  border: 1px solid var(--line);
+  border-radius: var(--r-md);
+  background: var(--bg-sunken);
+}
+
+.ground__top {
+  display: flex;
+  align-items: center;
+  gap: var(--s-2);
+}
+
+.ground__rate {
+  color: var(--pass);
+  font-size: var(--text-2xl);
+  font-weight: 600;
+  line-height: 1.1;
+  letter-spacing: var(--track-tighter);
+  font-variant-numeric: tabular-nums;
+}
+
+.ground__rate.is-bad {
+  color: var(--warn);
+}
+
+.ground__label {
+  color: var(--fg-3);
+  font-size: var(--text-xs);
+}
+
+.ground__meter {
+  display: block;
+  block-size: 4px;
+  margin-block-start: var(--s-3);
+  border-radius: var(--r-full);
+  background: var(--warn);
+  overflow: hidden;
+}
+
+.ground__ok {
+  display: block;
+  block-size: 100%;
+  background: var(--pass);
+}
+
+.ground__fails {
+  display: grid;
+  gap: var(--s-2);
+  margin: var(--s-3) 0 0;
+  padding: var(--s-3) 0 0;
+  border-block-start: 1px solid var(--line);
+  list-style: none;
+}
+
+.ground__fail {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: start;
+  gap: var(--s-2);
+  padding: var(--s-2) var(--s-3);
+  border: 1px solid var(--warn-line);
+  border-radius: var(--r-sm);
+  background: var(--warn-wash);
+}
+
+.ground__fail .glyph {
+  margin-block-start: 2px;
+}
+
+.ground__failBody {
+  display: grid;
+  gap: 2px;
+  min-inline-size: 0;
+}
+
+.ground__ref {
+  color: var(--fg);
+  font-size: var(--text-xs);
+  word-break: break-all;
+}
+
+.ground__why {
+  color: var(--warn);
+  font-size: var(--text-xs);
+}
+
+.ground__claim {
+  color: var(--fg-2);
+  font-size: var(--text-sm);
+}
+
+/* ---------------------------------------------------------------- task progress */
+
+.prog {
+  margin-block-end: var(--s-5);
+  padding: var(--s-4);
+  border: 1px solid var(--line);
+  border-radius: var(--r-md);
+  background: var(--bg-sunken);
+}
+
+.prog__top {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: var(--s-2);
+}
+
+.prog__count {
+  font-size: var(--text-2xl);
+  font-weight: 600;
+  letter-spacing: var(--track-tighter);
+  font-variant-numeric: tabular-nums;
+}
+
+.prog__of {
+  color: var(--fg-4);
+  font-size: var(--text-md);
+}
+
+.prog__label {
+  color: var(--fg-3);
+  font-size: var(--text-xs);
+}
+
+.prog__gate {
+  margin-inline-start: auto;
+  color: var(--accent-fg);
+  font-size: var(--text-xs);
+  font-weight: 500;
+}
+
+.prog__gate:hover {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.prog__bar {
+  display: block;
+  block-size: 4px;
+  border-radius: var(--r-full);
+  background: var(--line);
+  overflow: hidden;
+}
+
+.pane__doc .prog__bar {
+  margin-block-start: var(--s-2);
+}
+
+.prog__fill {
+  display: block;
+  block-size: 100%;
+  border-radius: inherit;
+  background: var(--pass);
+  transition: inline-size var(--dur-slow) var(--ease);
+}
+
+.prog__list {
+  display: grid;
+  gap: 1px;
+  margin: var(--s-3) 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.prog__task {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: baseline;
+  gap: var(--s-2);
+  padding: var(--s-1) 0;
+  font-size: var(--text-xs);
+}
+
+.prog__key {
+  color: var(--fg-3);
+}
+
+.prog__title {
+  min-inline-size: 0;
+  color: var(--fg-2);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.prog__state {
+  color: var(--fg-4);
+}
+
+.prog__task.is-completed .prog__state {
+  color: var(--pass);
+}
+
+.prog__task.is-in_progress .prog__state {
+  color: var(--accent-fg);
+}
+
+.prog__task.is-blocked .prog__state {
+  color: var(--fail);
+}
+
+/* ================================================================ the gate */
+
+.glyph {
+  flex: none;
+  color: var(--none);
+}
+
+.glyph--pass {
+  color: var(--pass);
+}
+
+.glyph--fail {
+  color: var(--fail);
+}
+
+.glyph--warn {
+  color: var(--warn);
+}
+
+.gate {
+  display: grid;
+  gap: var(--s-6);
+  font-size: var(--text-sm);
+  line-height: 1.55;
+}
+
+.pane__doc .gate > * + * {
+  margin-block-start: 0;
+}
+
+.gate__intro {
+  display: grid;
+  gap: var(--s-2);
+}
+
+.pane__doc .gate__title {
+  margin: 0;
+  font-size: var(--text-xl);
+  letter-spacing: var(--track-tighter);
+}
+
+.pane__doc .gate__lede {
+  max-inline-size: 40rem;
+  color: var(--fg-3);
+  font-size: var(--text-sm);
+}
+
+.gate__stats {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  margin: 0;
+  border: 1px solid var(--line);
+  border-radius: var(--r-md);
+  background: var(--bg-panel);
+  overflow: hidden;
+}
+
+.gstat {
+  display: grid;
+  gap: 2px;
+  padding: var(--s-3) var(--s-4);
+}
+
+.gstat + .gstat {
+  border-inline-start: 1px solid var(--line);
+}
+
+.gstat dt {
+  color: var(--fg-3);
+  font-size: var(--text-2xs);
+  font-weight: 600;
+  letter-spacing: var(--track-caps);
+  text-transform: uppercase;
+}
+
+.gstat dd {
+  margin: 0;
+  color: var(--fg);
+  font-size: var(--text-2xl);
+  font-weight: 600;
+  letter-spacing: var(--track-tighter);
+  line-height: 1.1;
+}
+
+.gstat__of {
+  color: var(--fg-4);
+  font-size: var(--text-md);
+  font-weight: 500;
+}
+
+.gstat--fail dd {
+  color: var(--fail);
+}
+
+.pane__doc .gate__empty {
+  padding: var(--s-6);
+  border: 1px dashed var(--line-2);
+  border-radius: var(--r-md);
+  color: var(--fg-3);
+  text-align: center;
+}
+
+.gate__tasks {
+  display: grid;
+  gap: var(--s-4);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.gtask {
+  border: 1px solid var(--line);
+  border-radius: var(--r-lg);
+  background: var(--bg-panel);
+  box-shadow: var(--shadow-1);
+  overflow: hidden;
+}
+
+.gtask--pass {
+  border-color: var(--pass-line);
+}
+
+.gtask__head {
+  display: flex;
+  align-items: center;
+  gap: var(--s-3);
+  padding: var(--s-3) var(--s-4) var(--s-1);
+}
+
+.gtask__key {
+  flex: none;
+  color: var(--fg-3);
+  font-size: var(--text-xs);
+}
+
+.pane__doc .gtask__title {
+  flex: 1 1 auto;
+  min-inline-size: 0;
+  margin: 0;
+  color: var(--fg);
+  font-size: var(--text-md);
+  font-weight: 600;
+  letter-spacing: -0.01em;
+}
+
+.badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  flex: none;
+  padding: 2px var(--s-2) 2px 5px;
+  border: 1px solid var(--line);
+  border-radius: var(--r-full);
+  background: var(--bg-sunken);
+  color: var(--fg-3);
+  font-size: var(--text-2xs);
+  font-weight: 600;
+}
+
+.badge--pass {
+  border-color: var(--pass-line);
+  background: var(--pass-wash);
+  color: var(--pass);
+}
+
+.badge--fail {
+  border-color: var(--fail-line);
+  background: var(--fail-wash);
+  color: var(--fail);
+}
+
+.badge--warn {
+  border-color: var(--warn-line);
+  background: var(--warn-wash);
+  color: var(--warn);
+}
+
+.pane__doc .gtask__meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--s-1) var(--s-4);
+  margin: 0;
+  padding: 0 var(--s-4) var(--s-3);
+  color: var(--fg-3);
+  font-size: var(--text-xs);
+}
+
+.pane__doc .gtask__ac {
+  margin-inline-end: var(--s-1);
+}
+
+.pane__doc .gtask__empty {
+  margin: 0;
+  padding: var(--s-3) var(--s-4) var(--s-4);
+  border-block-start: 1px solid var(--line);
+  color: var(--fg-3);
+  font-size: var(--text-xs);
+}
+
+.gruns {
+  margin: 0;
+  padding: 0;
+  border-block-start: 1px solid var(--line);
+  list-style: none;
+}
+
+.gruns__item + .gruns__item {
+  border-block-start: 1px solid var(--line);
+}
+
+.grun__sum {
+  display: grid;
+  grid-template-columns: auto auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: var(--s-2);
+  padding: var(--s-2) var(--s-4);
+  list-style: none;
+  cursor: pointer;
+  transition: background var(--dur-fast) var(--ease);
+}
+
+.grun__sum::-webkit-details-marker {
+  display: none;
+}
+
+.grun__sum:hover {
+  background: var(--bg-hover);
+}
+
+.grun__name {
+  color: var(--fg);
+  font-size: var(--text-xs);
+  font-weight: 600;
+}
+
+.grun__verdict {
+  min-inline-size: 0;
+  color: var(--fg-2);
+  font-size: var(--text-xs);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.grun--fail .grun__verdict {
+  color: var(--fail);
+}
+
+.grun--warn .grun__verdict {
+  color: var(--warn);
+}
+
+.grun__meta {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--s-2);
+  color: var(--fg-4);
+  font-size: var(--text-2xs);
+  white-space: nowrap;
+}
+
+/* The disclosure chevron, drawn rather than a glyph so it rotates on its own centre. */
+.grun__meta::after {
+  content: '';
+  inline-size: 6px;
+  block-size: 6px;
+  margin-inline-start: var(--s-1);
+  border-inline-end: 1.5px solid currentColor;
+  border-block-end: 1.5px solid currentColor;
+  transform: rotate(-45deg);
+  transition: transform var(--dur) var(--ease);
+}
+
+.grun[open] .grun__meta::after {
+  transform: rotate(45deg) translate(-2px, -2px);
+}
+
+.grun__body {
+  display: grid;
+  gap: var(--s-4);
+  padding: var(--s-1) var(--s-4) var(--s-4) calc(var(--s-4) + 16px + var(--s-2));
+}
+
+.pane__doc .grun__body > * + * {
+  margin-block-start: 0;
+}
+
+/* The checks: one row each, a glyph in the gutter, the verdict sentence, then the
+   evidence in the record's own terms. This is the part of the screen that is meant to be
+   read out loud in a demo. */
+.checks {
+  display: grid;
+  margin: 0;
+  padding: 0;
+  border: 1px solid var(--line);
+  border-radius: var(--r-md);
+  list-style: none;
+  overflow: hidden;
+}
+
+.check {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: var(--s-3);
+  padding: var(--s-3);
+  background: var(--bg-panel);
+}
+
+.check + .check {
+  border-block-start: 1px solid var(--line);
+}
+
+.check--pass {
+  box-shadow: inset 3px 0 0 var(--pass);
+}
+
+.check--fail {
+  background: var(--fail-wash);
+  box-shadow: inset 3px 0 0 var(--fail);
+}
+
+.check--warn {
+  background: var(--warn-wash);
+  box-shadow: inset 3px 0 0 var(--warn);
+}
+
+.check--none {
+  box-shadow: inset 3px 0 0 var(--line-2);
+}
+
+.check .glyph {
+  margin-block-start: 1px;
+}
+
+.check__body {
+  display: grid;
+  gap: 2px;
+  min-inline-size: 0;
+}
+
+.pane__doc .check__line {
+  display: grid;
+  gap: 1px;
+  margin: 0;
+}
+
+.check__label {
+  color: var(--fg-3);
+  font-size: var(--text-2xs);
+  font-weight: 600;
+  letter-spacing: var(--track-caps);
+  text-transform: uppercase;
+}
+
+.check__head {
+  color: var(--fg);
+  font-size: var(--text-sm);
+  font-weight: 500;
+}
+
+.check--fail .check__head {
+  color: var(--fail);
+}
+
+.check--warn .check__head {
+  color: var(--warn);
+}
+
+.check--none .check__head {
+  color: var(--fg-3);
+  font-weight: 400;
+}
+
+.pane__doc .check__ev {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px var(--s-2);
+  margin: 0;
+  color: var(--fg-3);
+  font-family: var(--mono);
+  font-size: var(--text-2xs);
+}
+
+.check__evItem + .check__evItem::before {
+  content: '·';
+  margin-inline-end: var(--s-2);
+  color: var(--fg-4);
+}
+
+.pane__doc .check__ev code {
+  padding: 0;
+  background: none;
+  box-shadow: none;
+  color: var(--fg-2);
+  font-size: 1em;
+}
+
+.gsub {
+  display: grid;
+  gap: var(--s-2);
+}
+
+.pane__doc .gsub__title {
+  display: flex;
+  align-items: baseline;
+  gap: var(--s-2);
+  margin: 0;
+}
+
+.gsub__count {
+  color: var(--fg-4);
+  font-family: var(--mono);
+  letter-spacing: 0;
+  text-transform: none;
+}
+
+.files,
+.trace {
+  display: grid;
+  margin: 0;
+  padding: 0;
+  border: 1px solid var(--line);
+  border-radius: var(--r-md);
+  list-style: none;
+  overflow: hidden;
+}
+
+.file {
+  display: grid;
+  grid-template-columns: 1.25rem minmax(0, 1fr) auto;
+  align-items: baseline;
+  gap: 2px var(--s-2);
+  padding: 6px var(--s-3);
+  background: var(--bg-panel);
+  font-size: var(--text-xs);
+}
+
+.file + .file,
+.trace__row + .trace__row {
+  border-block-start: 1px solid var(--line);
+}
+
+.file--out {
+  background: var(--fail-wash);
+}
+
+.file__change {
+  color: var(--fg-3);
+  font-family: var(--mono);
+  font-size: var(--text-2xs);
+  font-weight: 600;
+}
+
+.pane__doc .file__path {
+  padding: 0;
+  background: none;
+  box-shadow: none;
+  color: var(--fg);
+  font-size: var(--text-xs);
+  overflow-wrap: anywhere;
+}
+
+.file__in {
+  color: var(--pass);
+  font-size: var(--text-2xs);
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.file--out .file__in {
+  color: var(--fail);
+}
+
+.file__why {
+  grid-column: 2 / -1;
+  color: var(--fg-3);
+  font-size: var(--text-2xs);
+}
+
+.trace__row {
+  display: grid;
+  grid-template-columns: auto auto minmax(0, 1fr);
+  align-items: baseline;
+  gap: var(--s-2);
+  padding: 6px var(--s-3);
+  background: var(--bg-panel);
+  font-size: var(--text-xs);
+}
+
+.pane__doc .trace__crit {
+  padding: 1px 5px;
+  border-radius: var(--r-xs);
+  background: var(--accent-wash);
+  box-shadow: none;
+  color: var(--accent-fg);
+  font-size: var(--text-2xs);
+}
+
+.trace__arrow {
+  color: var(--fg-4);
+}
+
+.trace__test {
+  display: grid;
+  min-inline-size: 0;
+}
+
+.pane__doc .trace__file {
+  padding: 0;
+  background: none;
+  box-shadow: none;
+  color: var(--fg);
+  font-size: var(--text-xs);
+  overflow-wrap: anywhere;
+}
+
+.trace__name {
+  color: var(--fg-3);
+  font-size: var(--text-2xs);
+}
+
+.grun__tails {
+  display: grid;
+  gap: var(--s-2);
+}
+
+.grun__tails:empty {
+  display: none;
+}
+
+.tail {
+  border: 1px solid var(--line);
+  border-radius: var(--r-md);
+  background: var(--bg-panel);
+  overflow: hidden;
+}
+
+.tail__sum {
+  padding: 6px var(--s-3);
+  color: var(--fg-2);
+  font-size: var(--text-xs);
+  font-weight: 500;
+  cursor: pointer;
+}
+
+.tail__sum:hover {
+  color: var(--fg);
+}
+
+.tail__pre {
+  max-block-size: 18rem;
+  margin: 0;
+  padding: var(--s-3);
+  border-block-start: 1px solid var(--line);
+  background: var(--bg-sunken);
+  color: var(--fg-2);
+  font-family: var(--mono);
+  font-size: var(--text-2xs);
+  line-height: 1.6;
+  overflow: auto;
+  white-space: pre;
+}
+
+.pane__doc .grun__by {
+  margin: 0;
+  color: var(--fg-3);
+  font-size: var(--text-2xs);
+  overflow-wrap: anywhere;
+}
+
+.pane__doc .grun__by code {
+  padding: 0;
+  background: none;
+  box-shadow: none;
+  color: var(--fg-3);
+}
+
+/* ================================================================ states */
+
+.errnote {
+  display: grid;
+  gap: var(--s-2);
+  padding: var(--s-3);
+  border: 1px solid var(--fail-line);
+  border-radius: var(--r-md);
+  background: var(--fail-wash);
+}
+
+.errnote__msg {
+  margin: 0;
+  color: var(--fail);
+  font-size: var(--text-sm);
+}
+
+.errnote__actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--s-2);
+}
+
+.errnote__btn {
+  padding: 2px var(--s-3);
+  border: 1px solid var(--fail-line);
+  border-radius: var(--r-sm);
+  background: var(--bg-panel);
+  color: var(--fg);
+  font-size: var(--text-xs);
+  font-weight: 500;
+  cursor: pointer;
+}
+
+.errnote__btn:hover {
+  border-color: var(--fail);
+}
+
+.errnote__ref {
+  margin: 0;
+  color: var(--fg-3);
+  font-size: var(--text-xs);
+}
+
+.errnote__ref code {
+  color: var(--fg-2);
+}
+
+.skel {
+  border-radius: var(--r-sm);
+  background: linear-gradient(
+    90deg,
+    var(--bg-hover) 0%,
+    var(--bg-active) 50%,
+    var(--bg-hover) 100%
+  );
+  background-size: 200% 100%;
+  animation: skel-shimmer 1.4s linear infinite;
+}
+
+.skel--title {
+  inline-size: min(28rem, 70%);
+  block-size: 1.1rem;
+}
+
+.skel--chips {
+  inline-size: 11rem;
+  block-size: 1.1rem;
+}
+
+.skel--strip {
+  block-size: 2.25rem;
+  border-radius: var(--r-md);
+}
+
+.skel--card {
+  block-size: 6.5rem;
+  border-radius: var(--r-md);
+}
+
+.skel--line {
+  block-size: 0.9rem;
+}
+
+.skel--short {
+  inline-size: 55%;
+}
+
+@keyframes skel-shimmer {
+  from {
+    background-position: 100% 0;
+  }
+  to {
+    background-position: -100% 0;
+  }
+}
+
+/* ================================================================ motion */
+
+/* Arrival: a pane settles in rather than snapping. Opacity and a few pixels only, so
+   nothing moves far enough to read as decoration. */
+.pane {
+  animation: settle var(--dur-slow) var(--ease) both;
+}
+
+@keyframes settle {
+  from {
+    opacity: 0;
+    transform: translateY(4px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
   .ws *,
   .ws *::before,
@@ -1829,60 +3679,43 @@
   }
 }
 
-/*
- * `main` is focusable only so the skip link and post-action focus restoration have
- * somewhere to land. It is not a control, so a ring around the entire stage would be
- * noise rather than information — the thing that took focus is the region, and the next
- * Tab moves into it.
- */
-.stage:focus {
-  outline: none;
+@media (prefers-contrast: more) {
+  .ws {
+    --line: var(--line-2);
+    --fg-3: var(--fg-2);
+    --fg-4: var(--fg-2);
+  }
 }
 
-/* ================================================================ phone layout */
+/* ================================================================ phone */
 
-/*
- * Below 54rem the workspace stops being three panes and becomes a stack of screens:
- * a top bar, the conversation, and - when a document is open - the document in front.
- *
- * It used to stack the three panes vertically. That kept everything reachable, but the
- * thread list, the "New spec" button and the account footer took around 60% of a phone
- * before the conversation began, and the composer sat clipped at the bottom. Shrinking a
- * sidebar does not fix a layout whose problem is that it is a sidebar, so the thread
- * list is now a drawer behind a menu button, and the screen belongs to the thing you are
- * actually doing.
- */
 @media (max-width: 54rem) {
   .ws {
     grid-template-columns: minmax(0, 1fr);
     grid-template-rows: auto minmax(0, 1fr);
   }
 
-  /* ---- top bar ------------------------------------------------------------ */
-
   .mbar {
     display: flex;
     align-items: center;
-    gap: 0.5rem;
-    /* env() is 0 unless the page opts in with viewport-fit=cover, which it does. */
+    gap: var(--s-2);
     padding: calc(0.4rem + env(safe-area-inset-top)) calc(0.6rem + env(safe-area-inset-right))
       0.4rem calc(0.6rem + env(safe-area-inset-left));
-    border-bottom: 1px solid var(--ws-line);
-    background: var(--ws-ground);
+    border-block-end: 1px solid var(--line);
+    background: var(--bg);
   }
 
   .mbar__menu {
     display: grid;
     place-items: center;
-    /* 44px: the size a thumb can hit reliably. The desktop controls are 26px. */
     inline-size: 44px;
     block-size: 44px;
     margin-inline-start: -0.4rem;
     padding: 0;
     border: 0;
-    border-radius: var(--ws-r);
+    border-radius: var(--r-md);
     background: none;
-    color: var(--ws-ink);
+    color: var(--fg);
     cursor: pointer;
   }
 
@@ -1893,53 +3726,52 @@
 
   .mbar__menu:hover,
   .mbar__menu[aria-expanded='true'] {
-    background: var(--ws-surface);
+    background: var(--bg-hover);
   }
 
   .mbar__brand {
     display: inline-flex;
     align-items: center;
-    gap: 0.45rem;
+    gap: var(--s-2);
     margin-inline-end: auto;
-    color: var(--ws-ink);
-    font-size: 0.9375rem;
+    color: var(--fg);
+    font-size: var(--text-md);
     font-weight: 600;
-    text-decoration: none;
+    letter-spacing: var(--track-tight);
   }
 
   .mbar__new {
     display: inline-flex;
     align-items: center;
-    gap: 0.3rem;
+    gap: var(--s-1);
     min-block-size: 36px;
-    padding: 0 0.8rem;
-    border: 1px solid var(--ws-line-strong);
-    border-radius: var(--ws-r);
-    background: var(--ws-raised);
-    color: var(--ws-ink);
-    font-size: var(--ws-t);
+    padding: 0 var(--s-3);
+    border: 1px solid var(--line-2);
+    border-radius: var(--r-md);
+    background: var(--bg-panel);
+    color: var(--fg);
+    font-size: var(--text-sm);
     font-weight: 500;
-    text-decoration: none;
   }
 
-  /* ---- the thread list becomes a drawer ----------------------------------- */
-
+  /* The drawer. Closed, it is visibility: hidden — off-screen is not hidden, and a
+     drawer merely translated away still takes keyboard focus. The delay lets the slide
+     finish before visibility flips. */
   .railWrap {
-    display: block;
     position: fixed;
     inset-block: 0;
     inset-inline-start: 0;
     z-index: 50;
+    display: grid;
+    grid-template-rows: auto minmax(0, 1fr);
     inline-size: min(20rem, 86vw);
+    background: var(--bg-rail);
+    box-shadow: var(--shadow-pop);
     transform: translateX(-100%);
-    /* Hidden, not just off-screen: a closed drawer must leave the tab order and the
-       accessibility tree, or a keyboard user tabs into thread links they cannot see.
-       The delay lets the slide finish before the visibility flips. */
     visibility: hidden;
     transition:
-      transform 0.2s ease,
-      visibility 0s linear 0.2s;
-    box-shadow: var(--ws-shadow);
+      transform var(--dur) var(--ease),
+      visibility 0s linear var(--dur);
   }
 
   .railWrap.is-open {
@@ -1950,13 +3782,6 @@
 
   .railWrap .rail {
     block-size: 100%;
-    border-right: 1px solid var(--ws-line);
-  }
-
-  .railWrap {
-    display: grid;
-    grid-template-rows: auto minmax(0, 1fr);
-    background: var(--ws-sunken);
   }
 
   .railWrap__head {
@@ -1964,13 +3789,13 @@
     align-items: center;
     justify-content: space-between;
     padding: calc(0.4rem + env(safe-area-inset-top)) 0.4rem 0.4rem 1rem;
-    border-bottom: 1px solid var(--ws-line);
+    border-block-end: 1px solid var(--line);
   }
 
   .railWrap__title {
-    font-size: var(--ws-t);
+    color: var(--fg);
+    font-size: var(--text-sm);
     font-weight: 600;
-    color: var(--ws-ink);
   }
 
   .railWrap__close {
@@ -1980,9 +3805,9 @@
     block-size: 44px;
     padding: 0;
     border: 0;
-    border-radius: var(--ws-r);
+    border-radius: var(--r-md);
     background: none;
-    color: var(--ws-muted);
+    color: var(--fg-3);
     cursor: pointer;
   }
 
@@ -1992,11 +3817,10 @@
   }
 
   .railWrap__close:hover {
-    background: var(--ws-surface);
-    color: var(--ws-ink);
+    background: var(--bg-hover);
+    color: var(--fg);
   }
 
-  /* The top bar already carries the brand and the new-spec action. */
   .railWrap .rail__top {
     display: none;
   }
@@ -2007,75 +3831,90 @@
     inset: 0;
     z-index: 40;
     border: 0;
-    background: rgb(8 12 20 / 0.45);
+    background: var(--scrim);
     cursor: default;
   }
 
-  /* ---- the screens -------------------------------------------------------- */
-
-  .stage--split {
+  .stage--split,
+  .stage--gate {
     grid-template-columns: minmax(0, 1fr);
+  }
+
+  /* The gate is a sheet in front of the conversation, like a document. */
+  .stage--gate .thread {
+    display: none;
   }
 
   .thead,
   .tfoot {
-    padding-inline: 1rem;
+    padding-inline: var(--s-4);
   }
 
   .thead {
-    gap: 0.4rem;
-    padding-block: 0.7rem;
+    gap: var(--s-3);
+    padding-block: var(--s-3);
   }
 
-  /* Cost figures move into one quiet row under the chips instead of a column that
-     fights the title for width. */
-  .thead__stats {
+  .thead__side {
     inline-size: 100%;
-    justify-content: flex-start;
-    gap: 1.25rem;
+    justify-content: space-between;
+  }
+
+  .thead__stats {
+    gap: var(--s-4);
   }
 
   .thead__stats > div {
-    display: flex;
-    flex-direction: row-reverse;
-    align-items: baseline;
-    justify-content: flex-end;
-    gap: 0.35rem;
+    justify-items: start;
+  }
+
+  .gateLink {
+    min-block-size: 44px;
   }
 
   .thread__scroll {
-    padding: 1rem;
+    padding: var(--s-4);
   }
 
-  /* ---- the document is a sheet in front of the conversation --------------- */
+  .thread__list {
+    padding-inline-start: var(--s-6);
+  }
+
+  .thread__list::before {
+    inset-inline-start: 7px;
+  }
+
+  .msg__node,
+  .act__dot,
+  .dec__dot,
+  .work__dot {
+    inset-inline-start: calc(var(--s-6) * -1 + 1px);
+  }
 
   .pane {
-    border-left: 0;
+    border-inline-start: 0;
   }
 
   .pane__head {
-    gap: 0.5rem;
-    padding-block: 0.4rem;
+    flex-wrap: wrap;
+    padding-block: var(--s-1);
   }
 
-  /* A labelled way back. The close mark is a 20px target that says nothing about where
-     it goes, and on a phone "close" is not obviously "return to the conversation". */
   .pane__back {
     display: inline-flex;
     align-items: center;
-    gap: 0.3rem;
+    gap: var(--s-1);
     min-block-size: 44px;
     margin-inline-start: -0.4rem;
-    padding: 0 0.6rem;
-    border-radius: var(--ws-r);
-    color: var(--ws-ink);
-    font-size: var(--ws-t);
+    padding: 0 var(--s-2);
+    border-radius: var(--r-md);
+    color: var(--fg);
+    font-size: var(--text-sm);
     font-weight: 500;
-    text-decoration: none;
   }
 
   .pane__back:hover {
-    background: var(--ws-surface);
+    background: var(--bg-hover);
   }
 
   .pane__close {
@@ -2083,15 +3922,30 @@
   }
 
   .hashRow {
-    padding-inline: 1rem;
+    padding-inline: var(--s-4);
   }
 
   .pane__doc {
-    padding-inline: 1rem;
+    padding-inline: var(--s-4);
   }
 
-  /* Approval controls stay on screen while the document scrolls above them, and clear
-     the home indicator rather than sitting under it. */
+  .gstat {
+    padding: var(--s-2) var(--s-3);
+  }
+
+  .grun__sum {
+    grid-template-columns: auto auto minmax(0, 1fr);
+    min-block-size: 44px;
+  }
+
+  .grun__meta {
+    grid-column: 2 / -1;
+  }
+
+  .grun__body {
+    padding-inline-start: var(--s-4);
+  }
+
   .decide {
     padding-block-end: calc(0.75rem + env(safe-area-inset-bottom));
   }
@@ -2100,14 +3954,11 @@
     padding-block-end: calc(0.6rem + env(safe-area-inset-bottom));
   }
 
-  /* ---- touch -------------------------------------------------------------- */
-
+  /* Form fields at 16px, or iOS zooms the page on focus and does not zoom back out. */
   .composer__input,
   .composer__repo,
   .decide__comment,
   .ans__input {
-    /* Below 16px iOS Safari zooms the page when a field is focused, and does not zoom
-       back out. */
     font-size: 1rem;
   }
 
@@ -2115,356 +3966,121 @@
   .tfoot__go,
   .decide__go,
   .ans__go,
+  .pane__refresh,
   .decide__row button {
     min-block-size: 44px;
   }
 
+  /* Secondary touch targets: not the 44px of a primary action, but well clear of the
+     24px minimum, so a suggested answer or a version is not a precision tap. */
+  .ans__opt,
+  .pane__ver,
+  .pane__view,
+  .hashRow__value,
+  .card__open {
+    display: inline-flex;
+    align-items: center;
+    min-block-size: 36px;
+  }
+
+  /* The diff's two number columns cost a quarter of a phone's width; the sign is enough. */
+  .diff__line {
+    grid-template-columns: 1.25rem minmax(0, 1fr);
+  }
+
+  .diff__no {
+    display: none;
+  }
+
+  .composer__status {
+    font-size: var(--text-xs);
+  }
+
   .rail__item {
-    padding-block: 0.7rem;
+    padding-block: var(--s-3);
   }
 
   .empty {
-    padding: 1.25rem 1rem;
     align-content: start;
+    padding: var(--s-5) var(--s-4);
   }
 }
 
-/* ============================================================== empty + error states */
+/* ---- Hand-off: the commands that point Claude Code at this spec ------------------ */
 
-/* ---- example prompts: real buttons now -------------------------------------- */
-
-.empty__examples {
+.connect {
   display: grid;
-  gap: 0.5rem;
+  gap: var(--s-3);
+  margin-block-end: var(--s-6);
+  padding: var(--s-4) var(--s-5);
+  border: 1px solid var(--line);
+  border-radius: var(--r-lg);
+  background: var(--bg-sunken);
+}
+
+.pane__doc .connect__title {
   margin: 0;
-  padding: 0;
-  list-style: none;
+  font-size: var(--text-md);
+  letter-spacing: var(--track-tight);
 }
 
-button.empty__example {
-  inline-size: 100%;
-  padding: 0.65rem 0.8rem;
-  border: 1px solid var(--ws-line);
-  border-radius: var(--ws-r);
-  background: var(--ws-surface);
-  color: var(--ws-ink-soft);
-  font: inherit;
-  font-size: var(--ws-t-sm);
-  line-height: 1.5;
-  text-align: start;
-  cursor: pointer;
-  transition:
-    border-color 120ms ease,
-    background 120ms ease;
-}
-
-button.empty__example:hover {
-  border-color: var(--ws-line-strong);
-  background: var(--ws-raised);
-  color: var(--ws-ink);
-}
-
-button.empty__example:focus-visible {
-  outline: 2px solid var(--ws-accent);
-  outline-offset: 2px;
-}
-
-/* ---- first run: what happens next ------------------------------------------- */
-
-.steps {
-  margin-block-start: 0.6rem;
-  padding-block-start: 1rem;
-  border-top: 1px solid var(--ws-line);
-}
-
-.steps__title {
-  margin: 0 0 0.6rem;
-  font-size: var(--ws-t-xs);
-  font-weight: 600;
-  letter-spacing: 0.06em;
-  text-transform: uppercase;
-  color: var(--ws-muted);
-}
-
-.steps__list {
-  display: grid;
-  gap: 0.75rem;
+.connect__lede {
   margin: 0;
-  padding: 0;
-  list-style: none;
-  counter-reset: step;
+  color: var(--fg-3);
+  font-size: var(--text-sm);
 }
 
-.steps__item {
-  position: relative;
+.connect__line {
   display: grid;
-  gap: 0.15rem;
-  padding-inline-start: 2rem;
-  font-size: var(--ws-t-sm);
-  color: var(--ws-muted);
-  counter-increment: step;
-}
-
-.steps__item::before {
-  content: counter(step);
-  position: absolute;
-  inset-inline-start: 0;
-  inset-block-start: 0.05rem;
-  display: grid;
-  place-items: center;
-  inline-size: 1.35rem;
-  block-size: 1.35rem;
-  border-radius: 50%;
-  background: var(--ws-accent-wash);
-  color: var(--ws-accent);
-  font-size: var(--ws-t-xs);
-  font-weight: 600;
-}
-
-.steps__item strong {
-  color: var(--ws-ink);
-  font-weight: 600;
-}
-
-/* ---- the thread list when there is nothing in it ---------------------------- */
-
-.rail__empty {
-  display: grid;
-  gap: 0.25rem;
-  margin: 0.5rem 0.25rem;
-  padding: 0.8rem;
-  border: 1px dashed var(--ws-line-strong);
-  border-radius: var(--ws-r);
-}
-
-.rail__emptyTitle {
-  margin: 0;
-  font-size: var(--ws-t-sm);
-  font-weight: 600;
-  color: var(--ws-ink-soft);
-}
-
-.rail__emptyBody {
-  margin: 0;
-  font-size: var(--ws-t-xs);
-  color: var(--ws-muted);
-}
-
-/* ---- not found / error screens ---------------------------------------------- */
-
-.empty__actions {
-  display: flex;
-  flex-wrap: wrap;
-  justify-content: center;
-  gap: 0.5rem;
-  margin-block-start: 0.4rem;
-}
-
-.empty__actions .btn {
-  display: inline-flex;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: var(--s-1) var(--s-2);
   align-items: center;
-  justify-content: center;
-  min-block-size: 36px;
-  padding: 0 1rem;
-  text-decoration: none;
 }
 
-/* ---- a failure with a way out ----------------------------------------------- */
-
-.errnote {
-  display: grid;
-  gap: 0.5rem;
-}
-
-.errnote__msg {
-  margin: 0;
-}
-
-.errnote__actions {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0.4rem;
-}
-
-.errnote__btn {
-  min-block-size: 30px;
-  padding: 0 0.8rem;
-  border: 1px solid currentColor;
-  border-radius: var(--ws-r-sm);
-  background: none;
-  color: inherit;
-  font: inherit;
-  font-size: var(--ws-t-sm);
+.connect__label {
+  grid-column: 1 / -1;
+  color: var(--fg-3);
+  font-size: var(--text-xs);
   font-weight: 500;
-  cursor: pointer;
 }
 
-.errnote__btn:hover {
-  background: var(--ws-fail-wash);
-}
-
-.errnote__btn:focus-visible {
-  outline: 2px solid var(--ws-accent);
-  outline-offset: 2px;
-}
-
-.errnote__ref {
+.pane__doc .connect__cmd {
   margin: 0;
-  font-size: var(--ws-t-xs);
-  color: var(--ws-muted);
+  padding: var(--s-2) var(--s-3);
+  overflow-x: auto;
+  border: 1px solid var(--line-2);
+  border-radius: var(--r-sm);
+  background: var(--bg-panel);
+  color: var(--fg);
+  font-family: var(--mono);
+  font-size: var(--text-xs);
+  white-space: pre;
 }
 
-.errnote__ref code {
-  font-family: var(--ws-mono);
-}
-
-/* ---- loading skeleton -------------------------------------------------------- */
-
-.skel {
-  border-radius: var(--ws-r);
-  background: linear-gradient(
-    90deg,
-    var(--ws-surface) 0%,
-    var(--ws-line) 50%,
-    var(--ws-surface) 100%
-  );
-  background-size: 200% 100%;
-  animation: skel-shimmer 1.4s ease-in-out infinite;
-}
-
-.skel--title {
-  inline-size: min(28rem, 70%);
-  block-size: 1.1rem;
-}
-
-.skel--chips {
-  inline-size: 9rem;
-  block-size: 1.3rem;
-}
-
-.skel--card {
-  block-size: 5.5rem;
-}
-
-.skel--line {
-  block-size: 0.8rem;
-  inline-size: 60%;
-}
-
-.skel--short {
-  inline-size: 35%;
-}
-
-@keyframes skel-shimmer {
-  from {
-    background-position: 200% 0;
-  }
-  to {
-    background-position: -200% 0;
-  }
-}
-
-/* ================================================================== a run in progress */
-
-.tfoot__actions {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 0.6rem;
-}
-
-.live {
-  display: flex;
-  flex-basis: 100%;
-  align-items: flex-start;
-  gap: 0.7rem;
-  padding: 0.65rem 0.8rem;
-  border: 1px solid var(--ws-line-strong);
-  border-radius: var(--ws-r);
-  background: var(--ws-accent-wash);
-}
-
-.live.is-quiet {
-  background: var(--ws-warn-wash);
-}
-
-.live__dot {
-  flex: none;
-  inline-size: 0.55rem;
-  block-size: 0.55rem;
-  margin-block-start: 0.4rem;
-  border-radius: 50%;
-  background: var(--ws-accent);
-  /* A slow breath, not a spinner: this is on screen for a minute or more, and a fast
-     animation that long is the thing prefers-reduced-motion exists to switch off. The
-     global reduced-motion rule does. */
-  animation: live-breathe 1.8s ease-in-out infinite;
-}
-
-.live.is-quiet .live__dot {
-  /* Quiet is not "alive": the dot stops moving and changes colour, so the two states
-     differ by more than a hue — which not everyone can distinguish. */
-  background: var(--ws-warn);
-  animation: none;
-}
-
-.live__body {
-  display: grid;
-  gap: 0.2rem;
-  min-inline-size: 0;
-}
-
-.live__row {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: baseline;
-  gap: 0.2rem 0.6rem;
-  margin: 0;
-}
-
-.live__what {
-  font-size: var(--ws-t);
-  font-weight: 600;
-  color: var(--ws-ink);
-}
-
-.live__meta {
-  font-family: var(--ws-mono);
-  font-size: var(--ws-t-xs);
-  color: var(--ws-muted);
-  font-variant-numeric: tabular-nums;
-}
-
-.live__note {
-  margin: 0;
-  font-size: var(--ws-t-xs);
-  line-height: 1.5;
-  color: var(--ws-muted);
-}
-
-.live__link {
-  padding: 0;
-  border: 0;
-  background: none;
-  color: var(--ws-accent);
+.connect__copy {
+  min-block-size: 2rem;
+  padding: 0 var(--s-3);
+  border: 1px solid var(--line-2);
+  border-radius: var(--r-sm);
+  background: var(--bg-panel);
+  color: var(--fg-2);
   font: inherit;
-  text-decoration: underline;
+  font-size: var(--text-xs);
   cursor: pointer;
 }
 
-.live__link:focus-visible {
-  outline: 2px solid var(--ws-accent);
+.connect__copy:hover {
+  border-color: var(--fg-4);
+  color: var(--fg);
+}
+
+.connect__copy:focus-visible {
+  outline: 2px solid var(--focus);
   outline-offset: 2px;
 }
 
-@keyframes live-breathe {
-  0%,
-  100% {
-    opacity: 1;
-    transform: scale(1);
-  }
-  50% {
-    opacity: 0.45;
-    transform: scale(0.8);
+@media (width < 54rem) {
+  .connect__copy {
+    min-block-size: 44px;
   }
 }
