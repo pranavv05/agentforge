@@ -378,6 +378,75 @@ export const GetSpecGateResponseSchema = z.strictObject({
 export type GetSpecGateResponse = z.infer<typeof GetSpecGateResponseSchema>;
 
 // --------------------------------------------------------------------------
+// Overview: what the code decided, across every spec
+// --------------------------------------------------------------------------
+
+/**
+ * The numbers the workspace home shows. Every one is counted from the append-only
+ * records (audit log, approvals, test-gate runs, evidence, LLM calls), never estimated.
+ */
+export const OverviewResponseSchema = z.strictObject({
+  specs: z.strictObject({
+    total: z.number().int().nonnegative(),
+    /** Specs waiting on a human decision right now. */
+    awaiting_you: z.number().int().nonnegative(),
+    implementing: z.number().int().nonnegative(),
+    done: z.number().int().nonnegative(),
+    failed: z.number().int().nonnegative(),
+  }),
+  approvals: z.strictObject({
+    /** Decisions recorded by people. */
+    human: z.number().int().nonnegative(),
+    /** Decisions recorded by anything that is not a person. Always 0: the schema refuses it. */
+    non_human: z.number().int().nonnegative(),
+  }),
+  tasks: z.strictObject({
+    total: z.number().int().nonnegative(),
+    verified: z.number().int().nonnegative(),
+  }),
+  gate: z.strictObject({
+    runs: z.number().int().nonnegative(),
+    /** Runs that refused a completion, by the first check that refused it. */
+    refused: z.strictObject({
+      tests: z.number().int().nonnegative(),
+      proof: z.number().int().nonnegative(),
+      scope: z.number().int().nonnegative(),
+      secrets: z.number().int().nonnegative(),
+    }),
+  }),
+  grounding: z.strictObject({
+    claims: z.number().int().nonnegative(),
+    unverified: z.number().int().nonnegative(),
+    unverified_rate: z.number().min(0).max(1),
+  }),
+  spend_usd: z.number().nonnegative(),
+  /** Audit entries across all specs, the size of the record. */
+  audit_entries: z.number().int().nonnegative(),
+});
+
+export type OverviewResponse = z.infer<typeof OverviewResponseSchema>;
+
+/**
+ * A spec's receipt: everything that decided it, in one document, with a hash over it.
+ *
+ * Downloaded as JSON. `sha256` is computed over the canonical JSON of every other field,
+ * so anyone holding the file can check it was not edited after export.
+ */
+export const EvidenceBundleSchema = z.strictObject({
+  format: z.literal('agentforge.evidence/v1'),
+  exported_at: z.iso.datetime(),
+  spec: SpecSchema,
+  artifacts: z.array(ArtifactVersionSchema),
+  approvals: z.array(ApprovalSchema),
+  audit: z.array(AuditEntrySchema),
+  tasks: z.array(TaskRowSchema),
+  gate: GetSpecGateResponseSchema,
+  sha256: z.string().regex(/^[0-9a-f]{64}$/),
+});
+
+export type EvidenceBundle = z.infer<typeof EvidenceBundleSchema>;
+
+// --------------------------------------------------------------------------
 // Server-sent events
 // --------------------------------------------------------------------------
 
@@ -436,6 +505,8 @@ export const ROUTES = {
   getCost: { method: 'GET', path: '/api/specs/:id/cost' },
   listTasks: { method: 'GET', path: '/api/specs/:id/tasks' },
   getGate: { method: 'GET', path: '/api/specs/:id/gate' },
+  getEvidence: { method: 'GET', path: '/api/specs/:id/evidence' },
+  getOverview: { method: 'GET', path: '/api/overview' },
   getCompliancePack: { method: 'GET', path: '/api/compliance/pack' },
   getComplianceTrace: { method: 'GET', path: '/api/specs/:id/compliance/trace' },
   stream: { method: 'GET', path: '/api/specs/:id/stream' },
