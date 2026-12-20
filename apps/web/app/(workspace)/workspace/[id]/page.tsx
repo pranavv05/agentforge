@@ -170,6 +170,11 @@ export default async function ThreadPage({
           specId={id}
           initial={gate}
           live={spec.status === 'IMPLEMENTING' || spec.status === 'READY_FOR_IMPLEMENTATION'}
+          remote={{
+            // Only whether it is on; the token itself never reaches the page.
+            enabled: (process.env['SDD_MCP_TOKEN']?.trim().length ?? 0) >= 32,
+            origin: process.env['BETTER_AUTH_URL'] ?? 'http://localhost:3000',
+          }}
         />
       )}
 

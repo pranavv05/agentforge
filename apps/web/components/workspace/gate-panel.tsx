@@ -2,6 +2,7 @@
 
 import Link from 'next/link';
 import type { GetSpecGateResponse } from '@agentforge/contract';
+import { ConnectPanel } from '@/components/workspace/connect-panel';
 import { ErrorNote } from '@/components/workspace/error-note';
 import { GateView } from '@/components/workspace/gate-view';
 import { useGate } from '@/components/workspace/use-gate';
@@ -18,11 +19,14 @@ export function GatePane({
   specId,
   initial,
   live,
+  remote = { enabled: false, origin: 'http://localhost:3000' },
 }: {
   specId: string;
   initial: GetSpecGateResponse;
   /** True while Claude Code may be completing tasks, so the record can change by itself. */
   live: boolean;
+  /** Whether /api/mcp is switched on, and the origin to show in its command. */
+  remote?: { enabled: boolean; origin: string };
 }) {
   const { gate, error, refreshing, refresh } = useGate(initial, live);
 
@@ -57,6 +61,9 @@ export function GatePane({
       {error !== null && <ErrorNote className="pane__error" error={error} onRetry={refresh} />}
 
       <div className="pane__doc" role="region" aria-label="Gate record detail" tabIndex={0}>
+        {live && (
+          <ConnectPanel specId={specId} remoteEnabled={remote.enabled} origin={remote.origin} />
+        )}
         <GateView tasks={gate.tasks} />
       </div>
     </aside>
