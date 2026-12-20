@@ -297,6 +297,21 @@ Then tell Claude Code what to do:
 > test for each acceptance criterion, commit it, then complete_task with evidence, the
 > commit hash and the test for each criterion.
 
+**By URL instead of a local process.** The web app also serves the same tools at
+`/api/mcp` over MCP's Streamable HTTP transport. It is off until `SDD_MCP_TOKEN` (32+
+characters) is set, takes a bearer token and one spec per session, and runs the test gate
+only in a repository listed in `SDD_MCP_REPOS`:
+
+```bash
+claude mcp add --transport http agentforge http://localhost:3000/api/mcp \
+  --header "Authorization: Bearer $SDD_MCP_TOKEN" --header "X-SDD-Spec: <spec-id>" \
+  --header "X-SDD-Repo: /absolute/path/to/your/repo"
+```
+
+Hosting this on the public internet is not set up: the database is a SQLite file and the
+test gate runs in the developer's checkout, so a serverless host would lose both. Hosting
+needs a server with a disk, or the database moved to Postgres first.
+
 The older route still works: `claude --plugin-dir packages/plugin` with `SDD_DB_PATH`
 exported. `npm run e2e:implement` runs the whole flow against a throwaway repository with
 no API key, and CI runs it on every push.
@@ -326,6 +341,8 @@ Set in `.env` (see `.env.example`).
 | `SDD_TEST_TIMEOUT_MS`                                     | Test gate timeout; default 600000 (10 minutes)                             |
 | `SDD_TEST_FILE_COMMAND`                                   | Runs only the named tests, `{files}` replaced; used by the fail-before proof |
 | `SDD_PROOF`                                               | `off` disables the fail-before proof; default on                           |
+| `SDD_MCP_TOKEN`                                           | Turns on `/api/mcp`; bearer token, 32+ characters                          |
+| `SDD_MCP_REPOS`                                           | Repositories `/api/mcp` may run the test gate in, comma-separated          |
 | `SDD_SCOPE_MODE`                                          | `warn` (default) records out-of-scope files; `strict` refuses them         |
 | `SDD_RUN_COST_CAP_USD`                                    | hard spend ceiling per spec run; exceeding it aborts with `BUDGET_EXCEEDED` |
 | `SDD_MODEL_CONTEXT`, `_REQUIREMENTS`, `_DESIGN`, `_TASKS` | model per stage                                                            |

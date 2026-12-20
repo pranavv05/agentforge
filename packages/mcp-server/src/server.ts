@@ -2,6 +2,7 @@ import {
   AcceptanceCriterionIdSchema,
   RequirementsProposalSchema,
   TaskIdSchema,
+  ValidationError,
   isAgentForgeError,
   isImplementationState,
 } from '@agentforge/contract';
@@ -73,7 +74,13 @@ export interface ServerOptions {
   readonly db?: Db;
   /** Injected by tests; defaults to the resolved session spec. */
   readonly specId?: string;
-  readonly cwd?: string;
+  /**
+   * The implementing repository. Defaults to the process's working directory, which is
+   * right for stdio, where Claude Code starts the server inside the repository. `null`
+   * means no repository is bound (a remote session the server cannot run tests for): the
+   * read tools still work, no start commit is recorded, and `complete_task` is refused.
+   */
+  readonly cwd?: string | null;
   /** Injected by tests; defaults to a git-backed gate over the session's repository. */
   readonly gate?: TestGate;
 }
@@ -129,8 +136,20 @@ export function currentHead(cwd: string): string | null {
 
 export function createSddServer(options: ServerOptions = {}): McpServer {
   const db = (): Db => options.db ?? getDb();
-  const specId = (): string => options.specId ?? requireSpecId(options.cwd);
-  const gate = (): TestGate => options.gate ?? defaultTestGate(options.cwd);
+  const repoDir = options.cwd === undefined ? process.cwd() : options.cwd;
+  const specId = (): string => options.specId ?? requireSpecId(repoDir ?? process.cwd());
+  const gate = (): TestGate => {
+    if (options.gate !== undefined) return options.gate;
+    if (repoDir === null) {
+      throw new ValidationError(
+        'this MCP session has no repository bound, so the test gate cannot run here. ' +
+          'Complete the task from a session started in the repository (npm run connect), ' +
+          'or ask the server operator to list the repository in SDD_MCP_REPOS.',
+        {},
+      );
+    }
+    return defaultTestGate(repoDir);
+  };
 
   const server = new McpServer({
     name: 'agentforge-sdd',
@@ -233,7 +252,7 @@ export function createSddServer(options: ServerOptions = {}): McpServer {
           taskKey: task_key,
           actor: AGENT,
           expectedVersion: spec.version,
-          startCommit: currentHead(options.cwd ?? process.cwd()),
+          startCommit: repoDir === null ? null : currentHead(repoDir),
         });
 
         return {
