@@ -2,6 +2,7 @@ import type {
   GateRunView,
   GetSpecGateResponse,
   ScopeReport,
+  SecretFinding,
   TaskStatus,
   TestProof,
 } from '@agentforge/contract';
@@ -24,7 +25,7 @@ export type GateTask = GetSpecGateResponse['tasks'][number];
 export type GateStage = GetSpecGateResponse['stages'][number];
 
 export interface Check {
-  readonly key: 'tests' | 'proof' | 'scope';
+  readonly key: 'tests' | 'proof' | 'scope' | 'secrets';
   /** The row's name, which never changes between runs so rows line up when compared. */
   readonly label: string;
   readonly verdict: Verdict;
@@ -195,8 +196,40 @@ export function scopeCheck(scope: ScopeReport | null): Check {
   };
 }
 
+export function secretsCheck(secrets: readonly SecretFinding[] | null): Check {
+  const label = 'Secrets';
+  if (secrets === null) {
+    return {
+      key: 'secrets',
+      label,
+      verdict: 'none',
+      headline: 'Not checked: no starting commit to scan from',
+      evidence: [],
+    };
+  }
+  if (secrets.length === 0) {
+    return {
+      key: 'secrets',
+      label,
+      verdict: 'pass',
+      headline: 'Nothing in the added lines looks like a credential',
+      evidence: [],
+    };
+  }
+  return {
+    key: 'secrets',
+    label,
+    verdict: 'fail',
+    headline: `${String(secrets.length)} added line${secrets.length === 1 ? '' : 's'} look${
+      secrets.length === 1 ? 's' : ''
+    } like a credential, so the completion was refused`,
+    // Where and what kind, with four characters at most: never the value.
+    evidence: secrets.map((f) => `${f.path}:${String(f.line)} ${f.kind} (${f.preview})`),
+  };
+}
+
 export function runChecks(run: GateRunView): readonly Check[] {
-  return [testsCheck(run), proofCheck(run.proof), scopeCheck(run.scope)];
+  return [testsCheck(run), proofCheck(run.proof), scopeCheck(run.scope), secretsCheck(run.secrets)];
 }
 
 /**
@@ -211,13 +244,20 @@ export function runVerdict(run: GateRunView): Verdict {
   return 'pass';
 }
 
-/** Newest first, ties broken by id so the order never flickers between polls. */
+/**
+ * Newest first. The server returns runs oldest first in the order they were recorded, so a
+ * tie on the timestamp is broken by that position, not by id: ids are not ordered, and
+ * two runs in the same millisecond must not swap between polls.
+ */
 export function newestFirst(runs: readonly GateRunView[]): readonly GateRunView[] {
-  return [...runs].sort((a, b) =>
-    a.created_at === b.created_at
-      ? b.id.localeCompare(a.id)
-      : b.created_at.localeCompare(a.created_at),
-  );
+  return runs
+    .map((run, index) => ({ run, index }))
+    .sort((a, b) =>
+      a.run.created_at === b.run.created_at
+        ? b.index - a.index
+        : b.run.created_at.localeCompare(a.run.created_at),
+    )
+    .map((entry) => entry.run);
 }
 
 const TASK_LABEL: Readonly<Record<TaskStatus, string>> = {

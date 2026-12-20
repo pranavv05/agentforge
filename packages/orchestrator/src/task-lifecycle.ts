@@ -196,6 +196,13 @@ function refusalReason(run: GateRun): string {
       `Output (tail):\n${run.proof.output_tail}\n`
     );
   }
+  if ((run.secrets?.length ?? 0) > 0) {
+    const where = (run.secrets ?? []).map((f) => `${f.path}:${String(f.line)} (${f.kind})`);
+    return (
+      `the change adds what looks like a credential at ${where.join(', ')}. Remove it, ` +
+      'rotate the key if it was ever real, and load it from the environment instead.'
+    );
+  }
   const out = (run.scope?.files ?? []).filter((f) => !f.in_scope);
   return `the change is out of the task's scope (${out
     .map((f) => `${f.path}: ${f.reason}`)
@@ -376,6 +383,7 @@ export function completeTask(db: Db, input: CompleteTaskInput): CompleteTaskResu
         correlationId,
         scope: run.scope,
         proof: run.proof,
+        secrets: run.secrets,
       });
 
       if (!gateAllows(run)) {

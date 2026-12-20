@@ -37,7 +37,7 @@ three things none of them claim:
    **Scope:** every file changed since the start commit is marked in or out of the task
    (named test, cited by the task, changed by an earlier task of the spec, or new); an
    existing test deleted, or history rewritten under the task, is refused in every mode,
-   and other out-of-scope files are refused only under `SDD_SCOPE_MODE=strict`. Only runs
+   and other out-of-scope files are refused only under `SDD_SCOPE_MODE=strict`. **Secrets:** lines added since the start commit are scanned for credential shapes (private key blocks, AWS, GitHub, Anthropic, OpenAI, Stripe, Slack, Google, Razorpay keys; migration 0008) and any finding refuses the completion; only path, line, kind and four characters are stored, never the value. No generic `password = ...` rule, on purpose: it would fire on every test fixture. Only runs
    that allowed a completion feed the trace matrix's `test_ref`. `GET /api/specs/:id/gate`
    shows all of it, and the workspace's gate record (`?doc=gate`) renders it. Limits,
    stated plainly: the proof shows a test depends on the change, not that it matches the

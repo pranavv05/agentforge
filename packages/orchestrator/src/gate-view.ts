@@ -164,6 +164,7 @@ export function getSpecGate(db: Db, specId: string): GetSpecGateResponse {
             extra?.proof === null || extra?.proof === undefined
               ? null
               : parseJsonColumn(TestProofSchema, extra.proof, 'task_test_runs.proof'),
+          secrets: r.secrets === null ? null : r.secrets.map((f) => ({ ...f })),
         };
       }),
   }));

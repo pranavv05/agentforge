@@ -753,3 +753,30 @@ describe('test run ordering', () => {
     expect(tails).toEqual(Array.from({ length: 20 }, (_, i) => `run ${String(i)}`));
   });
 });
+
+describe('secrets on completeTask', () => {
+  it('refuses a run that found a credential, naming where, and keeps it off the trace', () => {
+    const specId = released();
+    claim(specId, 'TASK-001');
+    let message = '';
+    try {
+      finish(
+        specId,
+        'TASK-001',
+        EVIDENCE,
+        stubGate({
+          passed: true,
+          secrets: [
+            { path: 'src/config.ts', line: 3, kind: 'AWS access key id', preview: 'AKIA…' },
+          ],
+        }),
+      );
+    } catch (error) {
+      message = error instanceof Error ? error.message : '';
+    }
+    expect(message).toContain('looks like a credential at src/config.ts:3 (AWS access key id)');
+    expect(getTask(db, specId, 'TASK-001')?.status).toBe('in_progress');
+    expect(listTestRuns(db, specId, 'TASK-001')[0]?.secrets?.[0]?.preview).toBe('AKIA…');
+    expect(testRefsForSpec(db, specId).size).toBe(0);
+  });
+});

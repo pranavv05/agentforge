@@ -35,7 +35,8 @@ you are meant to be building.
    The orchestrator runs the project's test command at that commit. It then runs your named
    tests against the commit the task was claimed at: **they must fail there and pass now**.
    A test that already passed before your change does not test it and is refused. It also
-   lists every file you changed since the claim; deleting an existing test is refused. If
+   lists every file you changed since the claim; deleting an existing test is refused, and so
+   is any added line that looks like a credential (read keys from the environment). If
    any check fails, the task stays in progress and you get the reason: fix it, commit, and
    call again.
 8. Repeat until `next_task` returns nothing.

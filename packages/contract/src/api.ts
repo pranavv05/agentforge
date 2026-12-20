@@ -302,6 +302,19 @@ export const TestProofSchema = z.strictObject({
   output_tail: z.string(),
 });
 
+/**
+ * Something in the change that looks like a credential. The value itself is never stored:
+ * only where it is, what kind it looks like, and its first four characters.
+ */
+export const SecretFindingSchema = z.strictObject({
+  path: z.string().min(1),
+  line: z.number().int().positive(),
+  kind: z.string().min(1),
+  preview: z.string().max(16),
+});
+
+export type SecretFinding = z.infer<typeof SecretFindingSchema>;
+
 export type ScopeReport = z.infer<typeof ScopeReportSchema>;
 export type ScopeFile = z.infer<typeof ScopeFileSchema>;
 export type TestProof = z.infer<typeof TestProofSchema>;
@@ -320,6 +333,8 @@ export const GateRunSchema = z.strictObject({
   created_at: z.iso.datetime(),
   scope: ScopeReportSchema.nullable(),
   proof: TestProofSchema.nullable(),
+  /** Lines added since the task's start that look like credentials. Null when not checked. */
+  secrets: z.array(SecretFindingSchema).nullable(),
 });
 
 export type GateRunView = z.infer<typeof GateRunSchema>;

@@ -5,6 +5,7 @@ import { dirname, isAbsolute, join, posix, relative } from 'node:path';
 import {
   type ScopeFile,
   type ScopeReport,
+  type SecretFinding,
   type TestProof,
   ValidationError,
 } from '@agentforge/contract';
@@ -64,12 +65,17 @@ export interface GateRun {
   readonly scope: ScopeReport | null;
   /** Null when no start commit was recorded, the proof is off, or the suite failed. */
   readonly proof: TestProof | null;
+  /** Credential-shaped strings in the lines the task added. Null without a start commit. */
+  readonly secrets: readonly SecretFinding[] | null;
 }
 
 /** True when the run allows the completion: suite green, proof held, scope not blocked. */
 export function gateAllows(run: GateRun): boolean {
   return (
-    run.passed && (run.proof === null || run.proof.failed_before) && !(run.scope?.blocked ?? false)
+    run.passed &&
+    (run.proof === null || run.proof.failed_before) &&
+    !(run.scope?.blocked ?? false) &&
+    (run.secrets?.length ?? 0) === 0
   );
 }
 
@@ -342,6 +348,81 @@ export function buildScopeReport(repoDir: string, input: ScopeInput): ScopeRepor
   };
 }
 
+/**
+ * Credential shapes, each specific enough that a match is almost never innocent.
+ *
+ * Deliberately no generic "password = ..." rule: test fixtures are full of those, and a
+ * check that cries wolf on every task gets switched off. These are the vendor formats and
+ * key blocks that a real leak looks like.
+ */
+const SECRET_PATTERNS: readonly { kind: string; pattern: RegExp }[] = [
+  {
+    kind: 'private key',
+    pattern: /-----BEGIN (?:RSA |EC |DSA |OPENSSH |PGP |ENCRYPTED )?PRIVATE KEY-----/,
+  },
+  { kind: 'AWS access key id', pattern: /\b(?:AKIA|ASIA)[0-9A-Z]{16}\b/ },
+  { kind: 'GitHub token', pattern: /\bgh[pousr]_[A-Za-z0-9]{36,}\b/ },
+  { kind: 'GitHub fine-grained token', pattern: /\bgithub_pat_[A-Za-z0-9_]{50,}\b/ },
+  { kind: 'Anthropic API key', pattern: /\bsk-ant-[A-Za-z0-9_-]{20,}/ },
+  { kind: 'OpenAI API key', pattern: /\bsk-(?:proj-)?[A-Za-z0-9]{32,}\b/ },
+  { kind: 'Stripe live key', pattern: /\b(?:sk|rk)_live_[0-9A-Za-z]{20,}\b/ },
+  { kind: 'Slack token', pattern: /\bxox[abprs]-[A-Za-z0-9-]{10,}\b/ },
+  { kind: 'Google API key', pattern: /\bAIza[0-9A-Za-z_-]{35}\b/ },
+  { kind: 'Razorpay live key', pattern: /\brzp_live_[0-9A-Za-z]{14,}\b/ },
+];
+
+/** Matches one line against the patterns; the first that fits names the finding. */
+export function findSecret(line: string): { kind: string; match: string } | null {
+  for (const { kind, pattern } of SECRET_PATTERNS) {
+    const found = pattern.exec(line);
+    if (found !== null) return { kind, match: found[0] };
+  }
+  return null;
+}
+
+/**
+ * Scans the lines added between the task's start and the gate commit.
+ *
+ * Reads `git diff -U0` so only added lines are seen, with their new line numbers. The
+ * value is never kept: a finding carries the path, line, kind and the first four
+ * characters, which is enough to find it and not enough to use it.
+ */
+export function scanAddedSecrets(
+  repoDir: string,
+  start: string,
+  head: string,
+  ignore: readonly string[],
+): SecretFinding[] {
+  const diff = git(repoDir, ['diff', '-U0', '--no-color', '--no-ext-diff', start, head]);
+  const findings: SecretFinding[] = [];
+  const ignored = (path: string): boolean =>
+    ignore.some((p) => path === p || path.startsWith(p.endsWith('/') ? p : `${p}/`));
+  let path: string | null = null;
+  let line = 0;
+
+  for (const text of diff.split('\n')) {
+    if (text.startsWith('+++ ')) {
+      const target = text.slice(4);
+      const file = target === '/dev/null' ? null : target.replace(/^b\//, '');
+      path = file !== null && ignored(file) ? null : file;
+      continue;
+    }
+    const hunk = /^@@ -\d+(?:,\d+)? \+(\d+)(?:,\d+)? @@/.exec(text);
+    if (hunk !== null) {
+      line = Number(hunk[1]);
+      continue;
+    }
+    if (path === null || !text.startsWith('+')) continue;
+    const found = findSecret(text.slice(1));
+    if (found !== null) {
+      findings.push({ path, line, kind: found.kind, preview: `${found.match.slice(0, 4)}…` });
+    }
+    line += 1;
+  }
+
+  return findings;
+}
+
 interface ProofInput {
   readonly start: string;
   readonly head: string;
@@ -559,6 +640,7 @@ export function createGitTestGate(options: GitTestGateOptions): TestGate {
               ignore,
               mode: options.scopeMode ?? 'warn',
             });
+      const secrets = start === null ? null : scanAddedSecrets(repoDir, start, head, ignore);
       const proof =
         start === null || !passed || options.proof === false
           ? null
@@ -579,6 +661,7 @@ export function createGitTestGate(options: GitTestGateOptions): TestGate {
         durationMs,
         scope,
         proof,
+        secrets,
       };
     },
   };

@@ -10,8 +10,8 @@
  *    (same command, same arguments, the repository as cwd, no SDD_* in the environment),
  *    and runs the edit hook exactly as `.claude/settings.local.json` declares it.
  * 4. Plays the agent: an edit before claiming (refused), a claim, a test that tests
- *    nothing (refused by the fail-before proof), a real test (accepted), a deleted test
- *    (refused by scope), then a clean finish to DONE.
+ *    nothing (refused by the fail-before proof), a real test (accepted), a pasted key
+ *    (refused by the secrets scan), a deleted test (refused by scope), then DONE.
  *
  * Every step asserts; the script exits non-zero on the first surprise.
  */
@@ -246,6 +246,32 @@ async function main(): Promise<void> {
 
   // ---- TASK-002: delete an existing test to get to green
   ok(!(await call('start_task', { task_key: 'TASK-002' })).error, 'TASK-002 is claimed');
+
+  // A credential written into the code: the suite is green, and it is still refused.
+  const fakeKey = ['AKIA', 'E2E0', 'TEST', 'ONLY', 'KEY1'].join('');
+  write(
+    'src/format.js',
+    `const KEY = '${fakeKey}';\nmodule.exports = { format: (s, n) => s + '/' + n };\n`,
+  );
+  write(
+    'test/format.test.js',
+    "const test = require('node:test'); const assert = require('node:assert');\n" +
+      "test('format', () => { assert.ok(require('../src/format.js').format); });\n",
+  );
+  head = commit('format, with a key pasted in');
+  const leaked = await call('complete_task', {
+    task_key: 'TASK-002',
+    evidence: 'Added format() in src/format.js with test/format.test.js.',
+    commit: head,
+    tests: [{ criterion_id: 'AC-001', test_ref: 'test/format.test.js > format' }],
+  });
+  ok(
+    leaked.error &&
+      leaked.text.includes('src/format.js:1 (AWS access key id)') &&
+      !leaked.text.includes(fakeKey),
+    'a credential in the change is refused, by file and line, without echoing it',
+    leaked.text,
+  );
   write(
     'src/format.js',
     "module.exports = { format: (s, n) => `${s}/${String(n).padStart(4, '0')}` };\n",
@@ -297,7 +323,7 @@ async function main(): Promise<void> {
     'the stage strip reads all done',
   );
   const runs = gate.tasks.flatMap((t) => t.runs);
-  ok(runs.length === 4, 'all four gate runs are on the record, refused ones included', runs.length);
+  ok(runs.length === 5, 'all five gate runs are on the record, refused ones included', runs.length);
   ok(
     runs.filter((r) => r.proof?.failed_before === true).length >= 2,
     'proofs are stored on the runs',
@@ -305,6 +331,10 @@ async function main(): Promise<void> {
   ok(
     runs.some((r) => r.scope?.blocked === true),
     'the blocked scope report is stored',
+  );
+  ok(
+    runs.some((r) => (r.secrets?.length ?? 0) > 0) && !JSON.stringify(gate).includes('E2E0TEST'),
+    'the credential finding is stored, without the credential',
   );
   db.$client.close();
 

@@ -274,6 +274,7 @@ describe('a spec from a feature request to DONE', () => {
           durationMs: 1,
           scope: null,
           proof: null,
+          secrets: null,
         }),
       },
     });

@@ -252,6 +252,7 @@ const stubGate: TestGate = {
       outputTail: gatePasses ? 'Tests 6 passed' : 'FAIL src/billing/gst.test.ts > AC-001',
       scope: null,
       proof: null,
+      secrets: null,
       durationMs: 12,
     };
   },

@@ -232,6 +232,7 @@ export function stubGate(
     output?: string;
     scope?: GateRun['scope'];
     proof?: GateRun['proof'];
+    secrets?: GateRun['secrets'];
   } = { passed: true },
 ): StubGate {
   const requests: GateRequest[] = [];
@@ -248,6 +249,7 @@ export function stubGate(
         durationMs: 5,
         scope: outcome.scope ?? null,
         proof: outcome.proof ?? null,
+        secrets: outcome.secrets ?? null,
       };
     },
   };

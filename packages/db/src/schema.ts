@@ -327,6 +327,8 @@ export const taskTestRuns = sqliteTable(
     scopeReport: text('scope_report'),
     /** JSON fail-before proof (migration 0007); null without a start commit. */
     proof: text('proof'),
+    /** JSON credential-shaped findings (migration 0008); null when not scanned. */
+    secretFindings: text('secret_findings'),
   },
   (t) => [index('idx_task_test_runs_spec').on(t.specId, t.taskKey)],
 );

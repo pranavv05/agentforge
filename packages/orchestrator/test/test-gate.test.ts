@@ -7,6 +7,7 @@ import {
   assertSafeTestPath,
   createGitTestGate,
   defaultFileCommand,
+  findSecret,
   isTestPath,
   testFileOf,
 } from '../src/index.ts';
@@ -477,5 +478,74 @@ describe('scope report and fail-before proof', () => {
       expect(isTestPath(p)).toBe(true);
     }
     for (const p of ['src/a.ts', 'src/testing.ts', 'README.md']) expect(isTestPath(p)).toBe(false);
+  });
+});
+
+describe('secrets in the added lines', () => {
+  // Built at runtime so no credential-shaped literal sits in this repository's source.
+  const AWS = ['AKIA', 'Z'.repeat(4), '7'.repeat(4), 'QWERTYUI'].join('');
+  const KEY_BLOCK = ['-----BEGIN', 'RSA PRIVATE KEY-----'].join(' ');
+  const SUITE = `node -e "process.exit(0)"`;
+  const TEST = [{ criterionId: 'AC-001', testRef: 'test/gst.test.js > validates' }];
+
+  it('finds a credential on an added line, by path and line, without keeping it', () => {
+    write('src/config.js', 'module.exports = {};\n');
+    const start = commitAll('start');
+    write('src/config.js', `module.exports = {\n  region: 'ap-south-1',\n  key: '${AWS}',\n};\n`);
+    write('deploy/id_rsa', `${KEY_BLOCK}\nabc\n`);
+    const head = commitAll('leak');
+
+    const run = createGitTestGate({ repoDir: repo, command: SUITE, proof: false }).verify({
+      commit: head,
+      tests: TEST,
+      startCommit: start,
+    });
+
+    expect(run.secrets).toEqual([
+      { path: 'deploy/id_rsa', line: 1, kind: 'private key', preview: '----…' },
+      { path: 'src/config.js', line: 3, kind: 'AWS access key id', preview: 'AKIA…' },
+    ]);
+    // The value never reaches the record.
+    expect(JSON.stringify(run)).not.toContain(AWS);
+  });
+
+  it('ignores a credential that was already there, and lines that were removed', () => {
+    write('src/config.js', `const key = '${AWS}';\n`);
+    const start = commitAll('pre-existing');
+    write('src/config.js', `const key = process.env.KEY;\n`);
+    const head = commitAll('remove it');
+
+    const run = createGitTestGate({ repoDir: repo, command: SUITE, proof: false }).verify({
+      commit: head,
+      tests: TEST,
+      startCommit: start,
+    });
+    expect(run.secrets).toEqual([]);
+  });
+
+  it('does not scan without a start commit', () => {
+    const head = commitAll('only');
+    const run = createGitTestGate({ repoDir: repo, command: SUITE }).verify({
+      commit: head,
+      tests: TEST,
+    });
+    expect(run.secrets).toBeNull();
+  });
+
+  it('recognises the vendor shapes and leaves ordinary text alone', () => {
+    const gh = ['ghp', '_', 'a'.repeat(36)].join('');
+    expect(findSecret(`token: ${gh}`)?.kind).toBe('GitHub token');
+    expect(findSecret(`'${['sk', 'ant', 'api03', 'x'.repeat(24)].join('-')}'`)?.kind).toBe(
+      'Anthropic API key',
+    );
+    expect(findSecret(['rzp', 'live', 'A'.repeat(14)].join('_'))?.kind).toBe('Razorpay live key');
+    for (const ok of [
+      'password = "hunter2"',
+      'const AKIA = 1',
+      'sk-short',
+      'see AIza in the docs',
+    ]) {
+      expect(findSecret(ok)).toBeNull();
+    }
   });
 });

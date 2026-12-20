@@ -5,6 +5,8 @@ import { newId } from './ids.ts';
 import {
   type ScopeReport,
   ScopeReportSchema,
+  type SecretFinding,
+  SecretFindingSchema,
   type TestProof,
   TestProofSchema,
 } from '@agentforge/contract';
@@ -17,6 +19,8 @@ import type { Tx } from './types.ts';
  * The table is append-only at the database level (migration 0006), so a failed run that
  * refused a completion stays on the record next to the passing run that later allowed it.
  */
+
+const SecretFindingsSchema = z.array(SecretFindingSchema);
 
 const StoredTestRefsSchema = z.array(
   z.strictObject({ criterion_id: z.string(), test_ref: z.string() }),
@@ -37,6 +41,7 @@ export interface TestRunView {
   readonly created_at: string;
   readonly scope: ScopeReport | null;
   readonly proof: TestProof | null;
+  readonly secrets: readonly SecretFinding[] | null;
 }
 
 type Row = typeof schema.taskTestRuns.$inferSelect;
@@ -63,6 +68,14 @@ function toView(row: Row): TestRunView {
       row.proof === null
         ? null
         : parseJsonColumn(TestProofSchema, row.proof, 'task_test_runs.proof'),
+    secrets:
+      row.secretFindings === null
+        ? null
+        : parseJsonColumn(
+            SecretFindingsSchema,
+            row.secretFindings,
+            'task_test_runs.secret_findings',
+          ),
   };
 }
 
@@ -77,6 +90,8 @@ export interface RecordTestRunInput {
   readonly scope?: ScopeReport | null;
   /** The named tests run against the start commit (migration 0007). */
   readonly proof?: TestProof | null;
+  /** Credential-shaped findings in the added lines (migration 0008). */
+  readonly secrets?: readonly SecretFinding[] | null;
 }
 
 /** Inserts one run inside the caller's transaction. */
@@ -100,6 +115,8 @@ export function recordTestRunInTx(tx: Tx, input: RecordTestRunInput): TestRunVie
     scopeReport:
       input.scope === undefined || input.scope === null ? null : JSON.stringify(input.scope),
     proof: input.proof === undefined || input.proof === null ? null : JSON.stringify(input.proof),
+    secretFindings:
+      input.secrets === undefined || input.secrets === null ? null : JSON.stringify(input.secrets),
   };
   tx.insert(schema.taskTestRuns).values(row).run();
   return toView(row);
@@ -143,7 +160,8 @@ export function testRefsForSpec(db: Db, specId: string): ReadonlyMap<string, str
     const allowed =
       run.passed &&
       (run.proof === null || run.proof.failed_before) &&
-      !(run.scope?.blocked ?? false);
+      !(run.scope?.blocked ?? false) &&
+      (run.secrets?.length ?? 0) === 0;
     if (!allowed) continue;
     const at = ` @ ${run.commit_sha.slice(0, 12)}`;
     for (const ref of run.test_refs) {

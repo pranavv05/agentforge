@@ -98,6 +98,7 @@ function record(
         durationMs: 1234,
         scope: null,
         proof: null,
+        secrets: null,
       },
       tests: [
         { criterionId: 'AC-001', testRef: 'src/billing/gst.test.ts > rejects a missing GSTIN' },
@@ -302,6 +303,7 @@ const run = (overrides: Partial<GateRunView> = {}): GateRunView => ({
   created_at: '2026-12-20T10:00:00.000Z',
   scope: null,
   proof: null,
+  secrets: null,
   ...overrides,
 });
 
@@ -372,10 +374,17 @@ describe('the gate model', () => {
     expect(model.runVerdict(run())).toBe('pass');
     expect(model.runVerdict(run({ proof: proof(false) }))).toBe('fail');
     expect(model.runVerdict(run({ scope: scope({ files: [] }) }))).toBe('warn');
-    expect(runSummary(model.runChecks(run()))).toBe('Green · 2 not checked');
-    expect(runSummary(model.runChecks(run({ scope: scope(), proof: proof(true) })))).toBe(
-      'All checks green',
-    );
+    expect(runSummary(model.runChecks(run()))).toBe('Green · 3 not checked');
+    expect(
+      runSummary(model.runChecks(run({ scope: scope(), proof: proof(true), secrets: [] }))),
+    ).toBe('All checks green');
+    const leaked = run({
+      secrets: [{ path: 'src/config.ts', line: 3, kind: 'AWS access key id', preview: 'AKIA…' }],
+    });
+    expect(model.runVerdict(leaked)).toBe('fail');
+    expect(model.secretsCheck(leaked.secrets).evidence).toEqual([
+      'src/config.ts:3 AWS access key id (AKIA…)',
+    ]);
     expect(runSummary(model.runChecks(run({ passed: false, exit_code: 1 })))).toBe(
       'Failed · tests at the commit',
     );
@@ -384,15 +393,16 @@ describe('the gate model', () => {
     );
   });
 
-  it('orders runs newest first, breaking ties by id', () => {
+  it('orders runs newest first, breaking ties by the order they were recorded', () => {
+    // Ids are not ordered: tst_z was recorded before tst_b in the same millisecond.
     const order = model
       .newestFirst([
         run({ id: 'tst_a', created_at: '2026-12-20T10:00:00.000Z' }),
-        run({ id: 'tst_c', created_at: '2026-12-20T11:00:00.000Z' }),
+        run({ id: 'tst_z', created_at: '2026-12-20T11:00:00.000Z' }),
         run({ id: 'tst_b', created_at: '2026-12-20T11:00:00.000Z' }),
       ])
       .map((r) => r.id);
-    expect(order).toEqual(['tst_c', 'tst_b', 'tst_a']);
+    expect(order).toEqual(['tst_b', 'tst_z', 'tst_a']);
   });
 
   it('summarises verified tasks and failed runs', () => {
