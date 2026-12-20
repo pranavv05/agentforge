@@ -98,7 +98,7 @@ export function DocumentPane({
         tabIndex={0}
       >
         {kind === 'context' && <Grounding evidence={evidence} />}
-        {kind === 'tasks' && <TaskProgress tasks={tasks} />}
+        {kind === 'tasks' && <TaskProgress specId={specId} tasks={tasks} />}
         <Markdown source={contentMd} headingOffset={1} />
       </div>
 

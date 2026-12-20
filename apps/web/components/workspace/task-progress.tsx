@@ -1,3 +1,4 @@
+import Link from 'next/link';
 import type { TaskRow } from '@agentforge/contract';
 
 /**
@@ -11,7 +12,7 @@ import type { TaskRow } from '@agentforge/contract';
  * This is also the only view of the phase AgentForge does not perform itself: past the
  * release gate the work is Claude Code's, over MCP.
  */
-export function TaskProgress({ tasks }: { tasks: readonly TaskRow[] }) {
+export function TaskProgress({ specId, tasks }: { specId: string; tasks: readonly TaskRow[] }) {
   if (tasks.length === 0) return null;
 
   const done = tasks.filter((task) => task.status === 'completed').length;
@@ -34,6 +35,9 @@ export function TaskProgress({ tasks }: { tasks: readonly TaskRow[] }) {
           <span className="prog__of"> / {tasks.length}</span>
         </span>
         <span className="prog__label">tasks complete</span>
+        <Link className="prog__gate" href={`/workspace/${specId}?doc=gate`}>
+          See what the gate decided <span aria-hidden="true">→</span>
+        </Link>
       </div>
 
       <div
