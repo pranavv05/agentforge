@@ -4125,7 +4125,7 @@ a.step__hit:hover {
 
 .ov__grid {
   display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
+  grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr);
   gap: var(--s-4);
 }
 
@@ -4139,8 +4139,13 @@ a.step__hit:hover {
   box-shadow: var(--ring), var(--sheen), var(--shadow-1);
 }
 
+/* The refusals hold the left column; the three smaller records stack on the right. */
 .ov__gate {
-  grid-row: span 2;
+  grid-row: span 3;
+}
+
+.ov__gate .refusals {
+  align-content: start;
 }
 
 .ovc__head {
@@ -4387,6 +4392,11 @@ a.step__hit:hover {
 
 .sbar__seg--here {
   background: var(--accent);
+}
+
+/* The current stage waits on the reader: the amber of "your turn", as in the strip. */
+.sbar__seg--wait {
+  background: var(--warn);
 }
 
 .sbar__seg--done {

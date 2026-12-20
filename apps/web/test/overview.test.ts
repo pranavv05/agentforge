@@ -134,6 +134,11 @@ describe('the overview page', () => {
     expect(html.match(/sbar__seg--done/g)).toHaveLength(6);
   });
 
+  it('marks the stage that waits on the reader amber, and a running one with the accent', () => {
+    expect(html.match(/sbar__seg--wait/g)).toHaveLength(1);
+    expect(html.match(/sbar__seg--here/g)).toHaveLength(1);
+  });
+
   it('greys a zero rather than colouring it', () => {
     const calm = renderToStaticMarkup(
       createElement(Overview, {

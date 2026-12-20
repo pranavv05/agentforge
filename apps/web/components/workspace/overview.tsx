@@ -32,7 +32,7 @@ export interface OverviewSpec {
   readonly awaiting: boolean;
 }
 
-function StageBar({ status }: { status: SpecState }) {
+function StageBar({ status, awaiting }: { status: SpecState; awaiting: boolean }) {
   const at = stageIndex(status);
   return (
     <span className={`sbar${status === 'FAILED' ? ' sbar--failed' : ''}`} aria-hidden="true">
@@ -207,7 +207,7 @@ export function Overview({
                   <span className={`slist__state slist__state--${toneFor(spec.status)}`}>
                     {labelFor(spec.status)}
                   </span>
-                  <StageBar status={spec.status} />
+                  <StageBar status={spec.status} awaiting={spec.awaiting} />
                   <span className="slist__mode">
                     {spec.mode === 'brownfield' ? 'Existing repo' : 'New code'}
                   </span>
