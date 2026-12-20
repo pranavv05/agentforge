@@ -277,6 +277,33 @@ live model.
 - **Day 5** — the eval harness: ground-truth mining from git history, the deterministic
   retrieval ablation, and measured per-feature costs replacing the plan's estimates.
 
+### 20-21 December: the gate, the hand-off, the interface
+
+- **Fail-before proof and scope check** on `complete_task` (migration 0007), described under
+  rule 1 above. Tested against real git repositories in `orchestrator/test/test-gate.test.ts`.
+- **No manual command to start MCP.** `npm run connect -- <repo> --spec <id>` sets a
+  repository up once (`plugin/src/connect.ts`); `.sdd/config.json` carries the database path
+  and test settings for the server and the hook (`plugin/src/session-config.ts`). `/api/mcp`
+  serves the same tools over Streamable HTTP behind `SDD_MCP_TOKEN`, and runs the test gate
+  only in repositories listed in `SDD_MCP_REPOS`. **Not deployed anywhere public**: the
+  database is a SQLite file and the gate runs in the developer's checkout, so a serverless
+  host (Netlify functions) would lose both. Hosting needs a server with a disk, or Postgres.
+- **End-to-end runs in CI, no API key.** `npm run e2e:implement` drives the real connect CLI,
+  the server started from `.mcp.json` with nothing exported, the hook as the settings declare
+  it, and the gate refusing a lazy test and a deleted one (19 steps). `npm run e2e:web` drives
+  the production build as a signed-in user (sign-up, every spec and document view, an
+  approval bound to its hash and its stale replay, the gate record, remote MCP).
+- **Two bugs those runs found, fixed with tests:** a draft with no model key parked the spec
+  in the drafting state (`lib/advance.ts` now refuses before moving); gate runs recorded in
+  the same millisecond came back in random order (now ordered by rowid).
+- **Interface redesign**, rationale in `docs/design/ui-redesign.md`: a token system where
+  colour means only a verdict, the six-stage strip, the gate record (`?doc=gate`) with the
+  hand-off commands, a changes view between artifact versions, and a landing hero showing the
+  gate refusing. `test/design-tokens.test.ts` checks contrast arithmetically and
+  `test/class-coverage.test.ts` fails on a class with no rule. **Not seen in a real browser**:
+  the build environment could not run one, so the axe audit below predates the redesign and
+  must be re-run.
+
 ### Measured, not estimated
 
 All figures from `llm_calls` on live runs through OpenRouter on Haiku 5.5. Costs are

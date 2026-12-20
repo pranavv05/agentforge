@@ -239,6 +239,17 @@ async function main(): Promise<void> {
     );
   }
 
+  // ---- the hand-off, on screen, for the released spec
+  const released = specs.find((s) => s.status === 'READY_FOR_IMPLEMENTATION');
+  if (released !== undefined) {
+    const page = await http(`/workspace/${released.id}?doc=gate`);
+    ok(
+      page.text.includes('Hand it to Claude Code') && page.text.includes(`--spec ${released.id}`),
+      'the gate record shows the setup command with this spec in it',
+    );
+    ok(!/Bearer [A-Za-z0-9-]{20,}/.test(page.text), 'and never prints the remote MCP token');
+  }
+
   // ---- remote MCP, when switched on
   const token = process.env['SDD_MCP_TOKEN'];
   const ready = specs.find((s) => s.status === 'READY_FOR_IMPLEMENTATION');
