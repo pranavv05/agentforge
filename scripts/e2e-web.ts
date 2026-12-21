@@ -16,6 +16,8 @@
  * Every page is checked for a 200 and for the absence of Next.js's error markers, so a
  * page that renders an error boundary counts as a failure even though it answered.
  */
+import { canonicalize, sha256Hex } from '@agentforge/db';
+
 const base = (process.argv[2] ?? 'http://localhost:3000').replace(/\/$/, '');
 let step = 0;
 let failures = 0;
@@ -105,11 +107,27 @@ async function main(): Promise<void> {
   );
 
   // ---- workspace
-  ok(rendered(await http('/workspace')), 'the workspace opens for the signed-in user');
+  const home = await http('/workspace');
+  ok(rendered(home), 'the workspace opens for the signed-in user');
+  ok(
+    /waiting on you/i.test(home.text) && home.text.includes('What the gate refused'),
+    'the home is the overview once specs exist',
+  );
+  const overview = (await http('/api/overview')).json as {
+    specs: { total: number; awaiting_you: number };
+    approvals: { non_human: number };
+  } | null;
 
   const list = (await http('/api/specs?limit=50')).json as { specs: Spec[] } | null;
   ok(list !== null && list.specs.length >= 3, 'the seeded specs are listed', list);
   const specs = list?.specs ?? [];
+  ok(
+    overview !== null &&
+      overview.specs.total === specs.length &&
+      overview.approvals.non_human === 0,
+    'the overview counts every spec, and no approval came from a non-human',
+    overview,
+  );
 
   // ---- create a spec
   const created = await http('/api/specs', {
@@ -149,6 +167,8 @@ async function main(): Promise<void> {
       '?doc=tasks',
       '?doc=context',
       '?doc=gate',
+      '?doc=audit',
+      '?doc=trace',
     ]) {
       const page = await http(`/workspace/${spec.id}${doc}`);
       ok(rendered(page), `${spec.title} ${doc || '(thread)'} renders`, page.status);
@@ -161,11 +181,35 @@ async function main(): Promise<void> {
       '/gate',
       '/compliance/trace',
       '/clarifications',
+      '/evidence',
     ]) {
       const r = await http(`/api/specs/${spec.id}${api}`);
       ok(r.status === 200, `GET /api/specs/:id${api} answers for ${spec.status}`, r.text);
     }
   }
+  // ---- the evidence bundle: a download whose hash anyone can recompute
+  const evidenceSpec = specs.find((s) => s.status === 'READY_FOR_IMPLEMENTATION') ?? specs[0];
+  if (evidenceSpec !== undefined) {
+    const bundle = await http(`/api/specs/${evidenceSpec.id}/evidence`);
+    const body = bundle.json as (Record<string, unknown> & { sha256?: string }) | null;
+    ok(
+      (bundle.headers.get('content-disposition') ?? '').startsWith('attachment;'),
+      'the evidence bundle downloads as a file',
+      bundle.headers.get('content-disposition'),
+    );
+    const rest: Record<string, unknown> = { ...body };
+    Reflect.deleteProperty(rest, 'sha256');
+    ok(
+      body !== null && sha256Hex(canonicalize(rest)) === body.sha256,
+      'and its SHA-256 matches the canonical JSON of everything else in it',
+    );
+    const saved = cookie;
+    cookie = '';
+    const anon = await http(`/api/specs/${evidenceSpec.id}/evidence`);
+    cookie = saved;
+    ok(anon.status === 401, 'the evidence bundle is refused without a session', anon.status);
+  }
+
   ok(
     (await http('/workspace/spec_doesnotexist1')).text.length > 0,
     'an unknown spec shows a page, not a crash',
