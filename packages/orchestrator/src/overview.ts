@@ -18,6 +18,11 @@ const AWAITING: readonly SpecState[] = [
   'TASKS_GENERATED',
 ];
 
+/** Whether a spec in this state is waiting on a person, the overview's "waiting on you". */
+export function awaitsHuman(state: SpecState): boolean {
+  return AWAITING.includes(state);
+}
+
 const IMPLEMENTING: readonly SpecState[] = ['READY_FOR_IMPLEMENTATION', 'IMPLEMENTING'];
 
 type RefusedCheck = keyof OverviewResponse['gate']['refused'];
@@ -87,7 +92,7 @@ export function getOverview(db: Db): OverviewResponse {
   return {
     specs: {
       total: specRows.length,
-      awaiting_you: specRows.filter((s) => AWAITING.includes(s.status)).length,
+      awaiting_you: specRows.filter((s) => awaitsHuman(s.status)).length,
       implementing: specRows.filter((s) => IMPLEMENTING.includes(s.status)).length,
       done: specRows.filter((s) => s.status === 'DONE').length,
       failed: specRows.filter((s) => s.status === 'FAILED').length,
