@@ -145,3 +145,5 @@ export { logger, newCorrelationId, runLogger } from './logger.ts';
 export type { Actor, ArtifactRow, SpecRow, Tx } from './types.ts';
 
 export { getSpecGate } from './gate-view.ts';
+
+export { getOverview, refusedBy } from './overview.ts';

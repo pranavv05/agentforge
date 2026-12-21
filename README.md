@@ -241,6 +241,7 @@ are strict Zod objects; mutating requests carry `expected_version`, and approval
 
 | Route                                        | Purpose                                |
 | -------------------------------------------- | -------------------------------------- |
+| `GET /api/overview`                          | workspace totals and gate refusals     |
 | `GET/POST /api/specs`                        | list and create specs                  |
 | `GET /api/specs/:id`                         | one spec                               |
 | `POST /api/specs/:id/context/scan`           | run the Context Agent (brownfield)     |
@@ -256,6 +257,7 @@ are strict Zod objects; mutating requests carry `expected_version`, and approval
 | `GET /api/specs/:id/artifacts/:kind/diff`    | diff between two versions              |
 | `POST /api/specs/:id/artifacts/:kind/decide` | approve, reject or request changes     |
 | `GET /api/specs/:id/audit`                   | the audit trail                        |
+| `GET /api/specs/:id/evidence`                | evidence bundle download, with SHA-256 |
 | `GET /api/specs/:id/cost`                    | measured spend, tokens, cache hit rate |
 | `GET /api/specs/:id/compliance/trace`        | the trace matrix and coverage          |
 | `GET /api/compliance/pack`                   | the rule pack                          |
