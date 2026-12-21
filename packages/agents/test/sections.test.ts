@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { ContextEvidence } from '@agentforge/contract';
-import { evidenceSection } from '../src/sections.ts';
+import { evidenceSection, reviewerFeedbackSection } from '../src/sections.ts';
 import { checkAllCitations } from '../src/citations.ts';
 
 /**
@@ -97,5 +97,31 @@ describe('the evidence block', () => {
 
       expect(violations, `citing ${row.id} as rendered`).toEqual([]);
     }
+  });
+});
+
+describe('reviewerFeedbackSection', () => {
+  const at = (n: number) => `2026-12-21T00:00:0${String(n)}.000Z`;
+
+  it('is empty until something is sent back, so a first draft prompt is unchanged', () => {
+    expect(reviewerFeedbackSection('design', []).text).toBe('');
+    expect(
+      reviewerFeedbackSection('design', [
+        { artifactKind: 'design', decision: 'approve', comment: 'Looks good.', createdAt: at(1) },
+        { artifactKind: 'requirements', decision: 'reject', comment: 'No.', createdAt: at(2) },
+      ]).text,
+    ).toBe('');
+  });
+
+  it('lists this kind of send-back oldest first and marks the latest', () => {
+    const section = reviewerFeedbackSection('design', [
+      { artifactKind: 'design', decision: 'reject', comment: 'Second.', createdAt: at(2) },
+      { artifactKind: 'design', decision: 'request_changes', comment: 'First.', createdAt: at(1) },
+      { artifactKind: 'tasks', decision: 'reject', comment: 'Other kind.', createdAt: at(3) },
+    ]);
+    expect(section.stable).toBe(false);
+    expect(section.text.indexOf('First.')).toBeLessThan(section.text.indexOf('Second.'));
+    expect(section.text).toContain('Rejected (most recent): Second.');
+    expect(section.text).not.toContain('Other kind.');
   });
 });
