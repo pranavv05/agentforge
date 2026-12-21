@@ -292,6 +292,32 @@ describe('rejection paths', () => {
     expect(listApprovals(db, spec.id)[0]?.decision).toBe(decision);
   });
 
+  it.each(['reject', 'request_changes'] as const)(
+    'refuses %s with no comment, and records nothing',
+    (decision) => {
+      const spec = makeSpec(db);
+      driveTo(db, spec.id, 'REQ_AWAITING_APPROVAL');
+      const head = headOf(spec.id, 'requirements');
+      const before = listApprovals(db, spec.id).length;
+
+      for (const comment of [null, '  ', undefined]) {
+        expect(() =>
+          decideArtifact(db, {
+            specId: spec.id,
+            kind: 'requirements',
+            contentHash: head.contentHash,
+            decision,
+            ...(comment === undefined ? {} : { comment }),
+            actor: HUMAN,
+            expectedVersion: current(spec.id).version,
+          }),
+        ).toThrow(/comment is required/);
+      }
+      expect(current(spec.id).status).toBe('REQ_AWAITING_APPROVAL');
+      expect(listApprovals(db, spec.id).length).toBe(before);
+    },
+  );
+
   it('refuses to advance to design after a rejection', () => {
     const spec = makeSpec(db);
     driveTo(db, spec.id, 'REQ_AWAITING_APPROVAL');
@@ -302,6 +328,7 @@ describe('rejection paths', () => {
       kind: 'requirements',
       contentHash: head.contentHash,
       decision: 'reject',
+      comment: 'Out of scope for this release.',
       actor: HUMAN,
       expectedVersion: current(spec.id).version,
     });
@@ -398,6 +425,7 @@ describe('approval rows are append-only', () => {
       kind: 'requirements',
       contentHash: head.contentHash,
       decision: 'reject',
+      comment: 'Out of scope for this release.',
       actor: HUMAN,
       expectedVersion: current(spec.id).version,
     });

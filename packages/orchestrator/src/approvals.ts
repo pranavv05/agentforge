@@ -5,6 +5,7 @@ import {
   DRAFTING_STATE_FOR_ARTIFACT,
   type SpecState,
   TransitionError,
+  ValidationError,
 } from '@agentforge/contract';
 import { type Db, schema } from '@agentforge/db';
 import { and, desc, eq } from 'drizzle-orm';
@@ -81,6 +82,15 @@ export function decideArtifact(db: Db, input: DecideArtifactInput): DecideArtifa
       'PRECONDITION_FAILED',
       `artifact kind "${input.kind}" is not subject to human approval`,
       { kind: input.kind },
+    );
+  }
+
+  // The API refuses this too; checked here as well because the seed script and the eval
+  // harness call in directly. A send-back with no reason gives the agent nothing to fix.
+  if (input.decision !== 'approve' && (input.comment ?? '').trim().length === 0) {
+    throw new ValidationError(
+      'say what needs to change: a comment is required to reject or request changes',
+      { kind: input.kind, decision: input.decision },
     );
   }
 

@@ -17,6 +17,26 @@ const err = (code: ErrorCode, message = 'server words', correlationId: string | 
   new AgentForgeError(code, message, { correlationId });
 
 describe('explainError', () => {
+  it('names a missing model key instead of blaming the provider', () => {
+    const result = explainError(
+      err(
+        'UPSTREAM_FAILED',
+        'no model key is configured, so this step cannot run. Set ANTHROPIC_API_KEY.',
+      ),
+      'fallback',
+    );
+
+    expect(result.message).toContain('No model key');
+    expect(result.message).toContain('ANTHROPIC_API_KEY');
+    expect(result.message).not.toContain('try again');
+    // Retrying cannot fix a missing key, so no retry button is offered.
+    expect(result.action).toBeNull();
+  });
+
+  it('still offers a retry for a real provider failure', () => {
+    expect(explainError(err('UPSTREAM_FAILED', 'overloaded'), 'fallback').action).toBe('retry');
+  });
+
   it('sends an expired session to sign-in, and says nothing was changed', () => {
     const result = explainError(err('UNAUTHENTICATED'), 'fallback');
 

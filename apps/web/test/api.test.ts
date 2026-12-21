@@ -281,6 +281,43 @@ describe('POST /api/specs', () => {
     expect(parsed.spec.version).toBe(0);
   });
 
+  it('refuses a title of only spaces, and trims the text it keeps', async () => {
+    const blank = await json(
+      await specsRoute.POST(
+        req('/api/specs', {
+          method: 'POST',
+          body: JSON.stringify({
+            title: '   ',
+            description: '   ',
+            mode: 'greenfield',
+            repo_path: null,
+          }),
+        }),
+      ),
+      400,
+    );
+    expect(contract.ApiErrorSchema.parse(blank).error.code).toBe('VALIDATION_FAILED');
+
+    const padded = contract.CreateSpecResponseSchema.parse(
+      await json(
+        await specsRoute.POST(
+          req('/api/specs', {
+            method: 'POST',
+            body: JSON.stringify({
+              title: '  Padded title  ',
+              description: '  Padded description.  ',
+              mode: 'greenfield',
+              repo_path: null,
+            }),
+          }),
+        ),
+        201,
+      ),
+    );
+    expect(padded.spec.title).toBe('Padded title');
+    expect(padded.spec.description).toBe('Padded description.');
+  });
+
   it('rejects a greenfield spec that supplies a repo path', async () => {
     const body = await json(
       await specsRoute.POST(
@@ -461,6 +498,25 @@ describe('POST /api/specs/:id/artifacts/:kind/decide', () => {
       }),
       { params: Promise.resolve({ id: gateSpecId, kind: 'requirements' }) },
     );
+
+  it('refuses to send a document back without a comment, and changes nothing', async () => {
+    const before = getSpec(getDb(), gateSpecId);
+    for (const decision of ['request_changes', 'reject']) {
+      for (const comment of [null, '   ']) {
+        const body = await json(
+          await decide({
+            expected_version: version(gateSpecId),
+            content_hash: 'f'.repeat(64),
+            decision,
+            comment,
+          }),
+          400,
+        );
+        expect(contract.ApiErrorSchema.parse(body).error.code).toBe('VALIDATION_FAILED');
+      }
+    }
+    expect(getSpec(getDb(), gateSpecId)?.version).toBe(before?.version);
+  });
 
   it('refuses a stale content hash with 409 and changes nothing', async () => {
     const before = getSpec(getDb(), gateSpecId);

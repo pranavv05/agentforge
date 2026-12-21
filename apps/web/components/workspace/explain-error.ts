@@ -86,6 +86,19 @@ export function explainError(caught: unknown, fallback: string): ErrorExplanatio
     const known = BY_CODE[caught.code];
     const reference = caught.correlationId;
 
+    // A missing model key is not a provider outage: retrying will never help, and the
+    // fix is one line in .env. Say that instead of "try again in a moment".
+    if (caught.code === 'UPSTREAM_FAILED' && caught.message.startsWith('no model key')) {
+      return {
+        message:
+          'No model key is set on this server, so the agent cannot run yet. Add ' +
+          'ANTHROPIC_API_KEY or OPENROUTER_API_KEY to .env and restart the server. Nothing ' +
+          'was changed.',
+        action: null,
+        reference,
+      };
+    }
+
     if (known !== undefined) return { ...known, reference };
 
     if (caught.code === 'VALIDATION_FAILED') {

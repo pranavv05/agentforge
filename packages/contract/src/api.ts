@@ -41,8 +41,10 @@ import { EntityIdSchema, TaskIdSchema } from './ids.ts';
 
 export const CreateSpecRequestSchema = z
   .strictObject({
-    title: z.string().min(1).max(300),
-    description: z.string().min(1).max(20000),
+    // Trimmed before the length check, so a title of spaces is refused rather than stored
+    // as a spec nobody can find in the list.
+    title: z.string().trim().min(1).max(300),
+    description: z.string().trim().min(1).max(20000),
     mode: z.enum(SPEC_MODES),
     /** Required for brownfield, forbidden for greenfield. Enforced by the refinement. */
     repo_path: z.string().min(1).max(4096).nullable(),
@@ -208,12 +210,19 @@ export const DiffArtifactResponseSchema = z.strictObject({
  * approved. This is the mechanism behind the governance claim: a reviewer can only
  * approve the bytes they actually saw.
  */
-export const DecideArtifactRequestSchema = z.strictObject({
-  expected_version: z.number().int().nonnegative(),
-  content_hash: z.string().regex(/^[0-9a-f]{64}$/, 'content_hash must be SHA-256 hex'),
-  decision: z.enum(APPROVAL_DECISIONS),
-  comment: z.string().max(10000).nullable(),
-});
+export const DecideArtifactRequestSchema = z
+  .strictObject({
+    expected_version: z.number().int().nonnegative(),
+    content_hash: z.string().regex(/^[0-9a-f]{64}$/, 'content_hash must be SHA-256 hex'),
+    decision: z.enum(APPROVAL_DECISIONS),
+    comment: z.string().max(10000).nullable(),
+  })
+  // Sending a document back without saying why gives the agent nothing to revise from,
+  // and the redraft would come back the same. The comment is what the agent reads.
+  .refine((v) => v.decision === 'approve' || (v.comment ?? '').trim().length > 0, {
+    message: 'say what needs to change: a comment is required to reject or request changes',
+    path: ['comment'],
+  });
 
 export type DecideArtifactRequest = z.infer<typeof DecideArtifactRequestSchema>;
 
