@@ -88,7 +88,15 @@ export function explainError(caught: unknown, fallback: string): ErrorExplanatio
 
     // A missing model key is not a provider outage: retrying will never help, and the
     // fix is one line in .env. Say that instead of "try again in a moment".
-    if (caught.code === 'UPSTREAM_FAILED' && caught.message.startsWith('no model key')) {
+    // Two places refuse for this reason: the step guard before a state change ("no model
+    // key is configured") and the model client itself, on a redraft that needs no state
+    // change ("no ANTHROPIC_API_KEY or OPENROUTER_API_KEY is set").
+    if (
+      caught.code === 'UPSTREAM_FAILED' &&
+      /^no (model key is configured|ANTHROPIC_API_KEY or OPENROUTER_API_KEY is set)/.test(
+        caught.message,
+      )
+    ) {
       return {
         message:
           'No model key is set on this server, so the agent cannot run yet. Add ' +

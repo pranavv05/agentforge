@@ -33,6 +33,18 @@ describe('explainError', () => {
     expect(result.action).toBeNull();
   });
 
+  it('names a missing key the same way when the model client refuses a redraft', () => {
+    const result = explainError(
+      err(
+        'UPSTREAM_FAILED',
+        'no ANTHROPIC_API_KEY or OPENROUTER_API_KEY is set, so a live model call cannot be made.',
+      ),
+      'fallback',
+    );
+    expect(result.message).toContain('No model key');
+    expect(result.action).toBeNull();
+  });
+
   it('still offers a retry for a real provider failure', () => {
     expect(explainError(err('UPSTREAM_FAILED', 'overloaded'), 'fallback').action).toBe('retry');
   });

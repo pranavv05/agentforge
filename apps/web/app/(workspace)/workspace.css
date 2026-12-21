@@ -1448,6 +1448,9 @@ button.examples__item:active {
   -webkit-line-clamp: 2;
   line-clamp: 2;
   overflow: hidden;
+  /* A pasted identifier or URL with no spaces would otherwise run past the clamp edge and
+     be cut mid-character instead of wrapping onto the second line. */
+  overflow-wrap: anywhere;
   text-wrap: pretty;
 }
 
