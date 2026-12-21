@@ -1,6 +1,8 @@
 import { betterAuth } from 'better-auth';
 import { nextCookies } from 'better-auth/next-js';
 import { getDb } from '@agentforge/db';
+import { MIN_PASSWORD_LENGTH } from './password';
+import { loopbackOrigins } from './origins';
 
 /**
  * Authentication.
@@ -62,16 +64,18 @@ function authSecret(): string {
 }
 
 function createAuth() {
+  const baseURL = process.env['BETTER_AUTH_URL'] ?? 'http://localhost:3000';
   return betterAuth({
     // The raw better-sqlite3 handle from the shared connection.
     database: getDb().$client,
     secret: authSecret(),
-    baseURL: process.env['BETTER_AUTH_URL'] ?? 'http://localhost:3000',
+    baseURL,
+    trustedOrigins: loopbackOrigins(baseURL),
 
     emailAndPassword: {
       enabled: true,
       // 12 is a floor, not a recommendation; the UI asks for more.
-      minPasswordLength: 12,
+      minPasswordLength: MIN_PASSWORD_LENGTH,
       maxPasswordLength: 200,
       // No email transport is configured, so a reset link would go nowhere. Saying so is
       // better than offering a flow that silently fails.
