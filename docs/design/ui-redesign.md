@@ -315,3 +315,78 @@ the rewrite left behind. One line per decision.
 Anything visual: no page was seen in a browser, so spacing, the hero composition at each
 breakpoint, the changes view's density and dark mode are unchecked by eye. The axe audit
 in `CLAUDE.md` predates both passes and should be re-run before the demo.
+
+## Third pass — "a product, not a prototype"
+
+**Status:** branch `ui-redesign-3`. Same caveat as before: **not seen in a real browser.**
+Components were rendered to images with WeasyPrint (an HTML-to-PDF engine) and looked at;
+WeasyPrint does not implement `place-items`, `auto-fit` grids, `background-clip: text`,
+`clamp()` in every position, the `<dialog>` element's closed state, or absolutely
+positioned children of a grid, so whole-page layout, the palette's open state, the drawer
+and motion are unverified by eye. See [Verification](#third-pass-verification).
+
+### References
+
+| Reference | What was taken |
+| --- | --- |
+| Linear, UI refresh changelog (Mar 2026) — <https://linear.app/changelog/2026-03-12-ui-refresh> | Navigation dimmer than the work area; one consistent header across views. |
+| Linear, "Behind the latest design refresh" — <https://linear.app/now/behind-the-latest-design-refresh> | Warmer greys, fewer borders; structure felt rather than drawn. |
+| Vercel Geist typography — <https://vercel.com/geist/typography> | A heading scale used for numbers as well as titles; tabular figures for counts. |
+| Vercel design system summary — <https://cdn.jsdelivr.net/npm/oh-my-opencode@4.18.2/dist/skills/frontend/references/design/vercel.md> | Shadow-as-border (a 1px ring in the shadow layer); tracking that tightens as size grows (−0.04 to −0.05em at display sizes); 600 weight for display. |
+| Resend design notes — <https://resend.com/design.md> | Dark-first near-black canvas; colour reserved for state; restraint as the premium signal. |
+| Supabase design summary — <https://cdn.jsdelivr.net/npm/oh-my-opencode@4.18.2/dist/skills/frontend/references/design/supabase.md> | Depth on dark from a border ladder, not shadows (shadows vanish on near-black). |
+| Railway dashboard layout (Mar 2026) — <https://railway.com/changelog/2026-03-20-new-dashboard-layout.md> | A reorganised sidebar as the main lever for "easier to understand". |
+| WAI-ARIA APG combobox pattern — <https://w3.org/WAI/ARIA/apg/patterns/combobox> | The palette: focus stays in the field, arrows move `aria-activedescendant`, grouped listbox. |
+| Command palette write-up — <https://www.techinterview.org/post/3233475212/build-command-palette-cmd-k/?format=md> | Cmd/Ctrl-K, Escape, a polite result count, focus back to the opener. |
+| Dribbble "AI agent dashboard" searches | As in the first pass, mostly glows and 3D cards; nothing taken. |
+
+### Decisions, one line each
+
+**System**
+
+- **Geist and Geist Mono, self-hosted, replace Inter + Google-hosted Geist Mono.** One family drawn as a pair, so hashes share a baseline with the words beside them; and no font request leaves the app, so a demo on venue Wi-Fi paints in the right face.
+- **`--display` and two new sizes (40, 52px), tracking −0.045em.** Titles and the numbers a panel should read from the back of the room; the scale stays 13px for UI.
+- **Dark is near-black (`#09090b` canvas, `#060607` rail), light is crisper (`#fcfcfb`, ink `#0c0c0e`).** Higher contrast between canvas and panel reads as "finished"; both palettes still pass the token contrast test.
+- **Accent moves to `#4f46e5` / `#8b85ff`.** A cleaner indigo with more headroom against white text; still far from green and red.
+- **`--ring` and `--sheen` tokens.** Raised surfaces get a 1px ring in the shadow layer and, in dark, a 1px top highlight: depth without heavier borders.
+- **`.ws a` became `.ws :where(a)`.** At two-class specificity it silently beat every component's own link colour; the New spec button's label was invisible. Found in a render, pinned by a test.
+
+**Shell**
+
+- **A 56px dock (home, overview, new spec, search, theme) beside a dimmer spec rail.** Places that are visited constantly become icons; each icon's name is real text shown on hover and focus and always read by a screen reader.
+- **Rail renamed "Specs", with a count, an inverted New spec button and an accent bar on the open spec.** The list is scanned for one thing, so the open item needs a cue that is not only a faint background step.
+- **Command palette on Cmd/Ctrl-K and `/`, built on the native modal `<dialog>`.** The browser makes the page inert (a real focus trap), Escape closes, and it sits in the top layer above the drawer; no dependency.
+- **Palette lists only views that exist at the spec's state.** A command that opens an empty pane is a broken promise; other specs' documents appear only once something is typed.
+- **Phone: the dock is gone; the top bar gains a 44px search button; the theme moves into the drawer.**
+
+**Screens**
+
+- **Spec header: 24px display title, figures at 20px separated by hairlines, a larger gate counter.** The measured numbers are the product's argument; they should be read, not decoded.
+- **Header tools: Audit log, Trace, Download evidence.** The record of a spec is one click from the conversation, and the download is a plain `<a download>` so the browser saves the bytes the route signed.
+- **Stage strip: 22px nodes, 13px names.** Same states and colours as the first pass, set large enough to read on a projector.
+- **Gate record: 32px headline, 40px figures in a ringed row.** The screen that answers "isn't this just prompting" now looks like the most important screen.
+- **Documents: display h1, and a hairline above each h2.** Long requirement sets break into scannable sections.
+- **New spec: 52px question in display type, composer on the raised surface.**
+
+**New views**
+
+- **Overview at `/workspace` (new spec moved to `/workspace/new`).** The home answers "is anything waiting on me" first, then what the gate refused by check, then who signed off, then grounding and spend; every figure from `GET /api/overview`.
+- **"By anything else: 0", with the reason under it.** The schema refuses a non-human approval, and the page says so rather than showing a lonely zero.
+- **Refusals as bars scaled to the largest, red only above zero.** A zero is grey; the bar is the shape, the count is the fact.
+- **Spec list with a six-segment stage bar.** Passed stages grey, current accent, a finished spec green: progress is not a verdict until the gate says so.
+- **Audit log (`?doc=audit`) as a timeline with a computed headline.** "n approvals, all by people" is calculated from the entries and says otherwise if it is ever not true; "the log refuses edits" is the database trigger's guarantee.
+- **Audit nodes: green tick for an approval, amber for a send-back, red for failure, otherwise a dot (filled for a person, hollow for a machine).** Only decisions are verdicts; the actor kind is a grey badge, the person's inverted so it stands out by weight, not hue.
+- **Trace matrix (`?doc=trace`) read through its own route in-process.** The trace is computed in the route, so the page calls it with the reader's cookies and parses the answer with the contract: the page cannot drift from the API.
+- **Gaps are dashed grey "Not covered" chips.** A gap means the chain has not reached that far, not that a check refused; only a blocking superseded term is red, and only a test that passed the gate is green.
+
+**Landing page**
+
+- **One closing block in `site.css` brings the site onto Geist, near-black ink, 600-weight display headings at −0.05em, 8px controls, hairline cards.** Last in the cascade, so it reads as one decision and needs no `!important`.
+- **The tinted section gradients are cut to one glow over a fading 56px grid behind the hero.** Depth from type and the gate mock, not from colour.
+- **No copy, claim or figure changed.** `site-claims.test.ts` and `hero.test.ts` still hold.
+
+### Third pass verification
+
+- `npm run ci`; new suites: `test/palette.test.ts` (commands, filtering, the dialog's ARIA structure), `test/records.test.ts` (audit and trace through their real routes with a real session), `test/shell.test.ts` (dock, rail, header links, the link-specificity fix), `test/overview.test.ts` (headline, tiles and refusals from an overview answer).
+- **Seen as rendered images (WeasyPrint, both themes where noted):** the audit pane (light), the trace pane (light and dark), the gate pane, the spec header, the rail (dark), the landing hero copy and footer. Fixed from them: the link-colour specificity bug, the h2 rule leaking onto record and gate titles, the trace's rule keys drawn as inline-code chips, tool links wrapping.
+- **Not seen:** the whole-page grid at any width, the open palette, the dock tooltips, the phone drawer, hover and focus states, motion, and the landing page below the hero.

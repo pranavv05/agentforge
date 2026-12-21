@@ -3,6 +3,50 @@ import type { ReactNode } from 'react';
 import type { SpecMode, SpecState } from '@agentforge/contract';
 import { labelFor, toneFor } from '@/components/workspace/status';
 
+/** The evidence bundle's route: everything that decided this spec, with a hash over it. */
+export function evidenceHref(specId: string): string {
+  return `/api/specs/${encodeURIComponent(specId)}/evidence`;
+}
+
+/** The name the bundle is saved under. */
+export function evidenceFile(specId: string): string {
+  return `agentforge-evidence-${specId}.json`;
+}
+
+function ToolIcon({ name }: { name: 'audit' | 'trace' | 'download' }) {
+  return (
+    <svg viewBox="0 0 16 16" aria-hidden="true" focusable="false">
+      {name === 'audit' && (
+        <path
+          d="M4 3.5h8M4 8h8M4 12.5h5M2 3.5h.01M2 8h.01M2 12.5h.01"
+          stroke="currentColor"
+          strokeWidth="1.5"
+          strokeLinecap="round"
+        />
+      )}
+      {name === 'trace' && (
+        <path
+          d="M2.5 4h3v3h-3zM10.5 9h3v3h-3zM5.5 5.5H8v5h2.5"
+          fill="none"
+          stroke="currentColor"
+          strokeWidth="1.4"
+          strokeLinejoin="round"
+        />
+      )}
+      {name === 'download' && (
+        <path
+          d="M8 2.5v8M4.8 7.6L8 10.8l3.2-3.2M3 13.5h10"
+          fill="none"
+          stroke="currentColor"
+          strokeWidth="1.5"
+          strokeLinecap="round"
+          strokeLinejoin="round"
+        />
+      )}
+    </svg>
+  );
+}
+
 /**
  * The thread header.
  *
@@ -27,6 +71,7 @@ export function ThreadHeader({
   gateTasks,
   gateVerified,
   gateOpen,
+  view = null,
   children,
 }: {
   title: string;
@@ -39,6 +84,8 @@ export function ThreadHeader({
   gateTasks: number;
   gateVerified: number;
   gateOpen: boolean;
+  /** The view open in the pane (`?doc=`), so its tool can be marked current. */
+  view?: string | null;
   children?: ReactNode;
 }) {
   return (
@@ -58,6 +105,35 @@ export function ThreadHeader({
             <span className="chip chip--quiet">
               {mode === 'brownfield' ? 'Existing repo' : 'New code'}
             </span>
+
+            <nav className="thead__tools" aria-label="Record of this spec">
+              <Link
+                className="tool"
+                href={`/workspace/${specId}${view === 'audit' ? '' : '?doc=audit'}`}
+                aria-current={view === 'audit' ? 'page' : undefined}
+              >
+                <ToolIcon name="audit" />
+                Audit log
+              </Link>
+              <Link
+                className="tool"
+                href={`/workspace/${specId}${view === 'trace' ? '' : '?doc=trace'}`}
+                aria-current={view === 'trace' ? 'page' : undefined}
+              >
+                <ToolIcon name="trace" />
+                Trace
+              </Link>
+              {/* A plain link to the route, so the browser saves the file itself: the bundle
+                  carries its own sha256, and nothing in the page touches the bytes. */}
+              <a
+                className="tool tool--download"
+                href={evidenceHref(specId)}
+                download={evidenceFile(specId)}
+              >
+                <ToolIcon name="download" />
+                Download evidence
+              </a>
+            </nav>
           </div>
         </div>
 

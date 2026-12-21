@@ -30,7 +30,7 @@ export const metadata: Metadata = {
 };
 
 export const viewport: Viewport = {
-  themeColor: '#ffffff',
+  themeColor: '#fcfcfb',
   width: 'device-width',
   initialScale: 1,
 };
@@ -51,11 +51,14 @@ const BOOT =
 export default function MarketingLayout({ children }: { children: ReactNode }) {
   return (
     <>
-      <link rel="preconnect" href="https://fonts.googleapis.com" />
-      <link rel="preconnect" href="https://fonts.gstatic.com" crossOrigin="" />
+      {/* Geist and Geist Mono are self-hosted and declared in site.css, the same files the
+          workspace uses; preloading the text face means the first paint is set in it. */}
       <link
-        href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Geist+Mono:wght@400;500&display=swap"
-        rel="stylesheet"
+        rel="preload"
+        href="/fonts/geist-variable.woff2"
+        as="font"
+        type="font/woff2"
+        crossOrigin=""
       />
       <link
         href="https://cdn.jsdelivr.net/npm/@fortawesome/fontawesome-free@6.4.0/css/all.min.css"

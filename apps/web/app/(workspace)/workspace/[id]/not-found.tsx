@@ -26,8 +26,11 @@ export default function SpecNotFound() {
           </p>
 
           <div className="empty__actions">
-            <Link className="btn btn--accent" href="/workspace">
+            <Link className="btn btn--accent" href="/workspace/new">
               Start a new spec
+            </Link>
+            <Link className="btn" href="/workspace">
+              Back to the overview
             </Link>
           </div>
         </div>

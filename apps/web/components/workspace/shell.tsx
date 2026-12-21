@@ -1,13 +1,17 @@
 'use client';
 
 import Link from 'next/link';
-import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { useParams } from 'next/navigation';
+import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
 import { Rail, type RailThread } from '@/components/workspace/rail';
+import { Dock } from '@/components/workspace/dock';
+import { CommandPalette } from '@/components/workspace/command-palette';
 
 /**
- * The workspace frame: thread rail, and on a phone, the drawer that holds it.
+ * The workspace frame: the dock, the spec rail, the command palette, and on a phone the
+ * drawer that holds the rail.
  *
- * At desktop width the rail is simply the first column and this component adds nothing.
+ * At desktop width the dock and the rail are simply the first two columns.
  * Below the breakpoint it becomes an off-canvas drawer behind a top bar, because the
  * stacked arrangement it replaces gave the thread list around 60% of a phone screen
  * before the conversation started — shrinking a sidebar does not fix a layout whose
@@ -28,8 +32,39 @@ export function Shell({
   children: ReactNode;
 }) {
   const [open, setOpen] = useState(false);
+  const [palette, setPalette] = useState(false);
   const toggle = useRef<HTMLButtonElement>(null);
   const rail = useRef<HTMLDivElement>(null);
+  const params = useParams<{ id?: string }>();
+
+  const openPalette = useCallback(() => {
+    setOpen(false);
+    setPalette(true);
+  }, []);
+  const closePalette = useCallback(() => {
+    setPalette(false);
+  }, []);
+
+  // Cmd-K on a Mac, Ctrl-K elsewhere, from anywhere in the workspace. Also "/" when the
+  // reader is not typing, the convention most developer tools share.
+  useEffect(() => {
+    const onKey = (event: KeyboardEvent): void => {
+      const target = event.target as HTMLElement | null;
+      const typing =
+        target !== null &&
+        (target.isContentEditable || ['INPUT', 'TEXTAREA', 'SELECT'].includes(target.tagName));
+      const chord = event.key.toLowerCase() === 'k' && (event.metaKey || event.ctrlKey);
+      if (chord || (event.key === '/' && !typing && !event.metaKey && !event.ctrlKey)) {
+        event.preventDefault();
+        setOpen(false);
+        setPalette((value) => (chord ? !value : true));
+      }
+    };
+    document.addEventListener('keydown', onKey);
+    return () => {
+      document.removeEventListener('keydown', onKey);
+    };
+  }, []);
 
   // Escape closes, and focus goes back to where the user was.
   useEffect(() => {
@@ -74,7 +109,7 @@ export function Shell({
               strokeLinecap="round"
             />
           </svg>
-          <span className="visually-hidden">Threads</span>
+          <span className="visually-hidden">Specs</span>
         </button>
 
         <Link className="mbar__brand" href="/workspace">
@@ -82,10 +117,25 @@ export function Shell({
           AgentForge
         </Link>
 
-        <Link className="mbar__new" href="/workspace">
+        <button className="mbar__search" type="button" onClick={openPalette}>
+          <svg viewBox="0 0 16 16" aria-hidden="true" focusable="false">
+            <circle cx="7" cy="7" r="4.6" fill="none" stroke="currentColor" strokeWidth="1.5" />
+            <path
+              d="M10.4 10.4l3.2 3.2"
+              stroke="currentColor"
+              strokeWidth="1.5"
+              strokeLinecap="round"
+            />
+          </svg>
+          <span className="visually-hidden">Search</span>
+        </button>
+
+        <Link className="mbar__new" href="/workspace/new">
           <span aria-hidden="true">+</span> New
         </Link>
       </header>
+
+      <Dock onSearch={openPalette} />
 
       <div
         id="thread-rail"
@@ -102,7 +152,7 @@ export function Shell({
             its own close control the only way out by touch is tapping the scrim, which
             nothing on screen says you can do. */}
         <div className="railWrap__head">
-          <span className="railWrap__title">Threads</span>
+          <span className="railWrap__title">Specs</span>
           <button
             className="railWrap__close"
             type="button"
@@ -119,7 +169,7 @@ export function Shell({
                 strokeLinecap="round"
               />
             </svg>
-            <span className="visually-hidden">Close threads</span>
+            <span className="visually-hidden">Close the spec list</span>
           </button>
         </div>
         <Rail threads={threads} user={user} />
@@ -130,7 +180,7 @@ export function Shell({
           className="scrim"
           type="button"
           tabIndex={-1}
-          aria-label="Close threads"
+          aria-label="Close the spec list"
           onClick={() => {
             setOpen(false);
             toggle.current?.focus();
@@ -139,6 +189,13 @@ export function Shell({
       )}
 
       {children}
+
+      <CommandPalette
+        open={palette}
+        onClose={closePalette}
+        specs={threads}
+        currentId={params.id ?? null}
+      />
     </>
   );
 }
