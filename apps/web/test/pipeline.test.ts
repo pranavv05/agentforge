@@ -272,6 +272,9 @@ describe('a spec from a feature request to DONE', () => {
           passed: true,
           outputTail: 'ok',
           durationMs: 1,
+          scope: null,
+          proof: null,
+          secrets: null,
         }),
       },
     });

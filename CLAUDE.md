@@ -29,9 +29,21 @@ three things none of them claim:
    verifies. The orchestrator checks the commit is `HEAD` on a clean tree and that each
    named test file exists in it, runs `SDD_TEST_COMMAND` (default `npm test`), records the
    run in the append-only `task_test_runs` table (migration 0006), and refuses on a
-   failure. Only passing runs feed the trace matrix's `test_ref`. Limit, stated plainly:
-   it proves the suite passed at that commit, not that the named test exercises its
-   criterion; that needs a fail-before/pass-after check, which is not built yet.
+   failure. `start_task` records the commit HEAD pointed at when the task was claimed
+   (migration 0007, read by the server, never supplied by the agent), and two more checks
+   run from it. **Fail-before proof:** the named test files are copied into a throwaway
+   git worktree at the start commit and run there with `SDD_TEST_FILE_COMMAND`; they must
+   fail there and pass at the gate commit, so a test that asserts nothing is refused.
+   **Scope:** every file changed since the start commit is marked in or out of the task
+   (named test, cited by the task, changed by an earlier task of the spec, or new); an
+   existing test deleted, or history rewritten under the task, is refused in every mode,
+   and other out-of-scope files are refused only under `SDD_SCOPE_MODE=strict`. **Secrets:** lines added since the start commit are scanned for credential shapes (private key blocks, AWS, GitHub, Anthropic, OpenAI, Stripe, Slack, Google, Razorpay keys; migration 0008) and any finding refuses the completion; only path, line, kind and four characters are stored, never the value. No generic `password = ...` rule, on purpose: it would fire on every test fixture. Only runs
+   that allowed a completion feed the trace matrix's `test_ref`. `GET /api/specs/:id/gate`
+   shows all of it, and the workspace's gate record (`?doc=gate`) renders it. Limits,
+   stated plainly: the proof shows a test depends on the change, not that it matches the
+   criterion's wording; and the worktree links the repository's `node_modules`, so in a
+   monorepo a test importing a sibling workspace package by name sees today's code and can
+   be wrongly refused (`SDD_PROOF=off` for such a repository).
 2. **Evidence-checked brownfield specs.** Every claim an agent makes about existing code
    carries a `file:line` reference that deterministic code verifies. Claims that fail are
    flagged before they reach a document, and the *unverified-claim rate* is reported as a
@@ -264,6 +276,33 @@ live model.
   API key; `npm run sdd:scan` runs them against any repository for nothing.
 - **Day 5** — the eval harness: ground-truth mining from git history, the deterministic
   retrieval ablation, and measured per-feature costs replacing the plan's estimates.
+
+### 20-21 December: the gate, the hand-off, the interface
+
+- **Fail-before proof and scope check** on `complete_task` (migration 0007), described under
+  rule 1 above. Tested against real git repositories in `orchestrator/test/test-gate.test.ts`.
+- **No manual command to start MCP.** `npm run connect -- <repo> --spec <id>` sets a
+  repository up once (`plugin/src/connect.ts`); `.sdd/config.json` carries the database path
+  and test settings for the server and the hook (`plugin/src/session-config.ts`). `/api/mcp`
+  serves the same tools over Streamable HTTP behind `SDD_MCP_TOKEN`, and runs the test gate
+  only in repositories listed in `SDD_MCP_REPOS`. **Not deployed anywhere public**: the
+  database is a SQLite file and the gate runs in the developer's checkout, so a serverless
+  host (Netlify functions) would lose both. Hosting needs a server with a disk, or Postgres.
+- **End-to-end runs in CI, no API key.** `npm run e2e:implement` drives the real connect CLI,
+  the server started from `.mcp.json` with nothing exported, the hook as the settings declare
+  it, and the gate refusing a lazy test and a deleted one (19 steps). `npm run e2e:web` drives
+  the production build as a signed-in user (sign-up, every spec and document view, an
+  approval bound to its hash and its stale replay, the gate record, remote MCP).
+- **Two bugs those runs found, fixed with tests:** a draft with no model key parked the spec
+  in the drafting state (`lib/advance.ts` now refuses before moving); gate runs recorded in
+  the same millisecond came back in random order (now ordered by rowid).
+- **Interface redesign**, rationale in `docs/design/ui-redesign.md`: a token system where
+  colour means only a verdict, the six-stage strip, the gate record (`?doc=gate`) with the
+  hand-off commands, a changes view between artifact versions, and a landing hero showing the
+  gate refusing. `test/design-tokens.test.ts` checks contrast arithmetically and
+  `test/class-coverage.test.ts` fails on a class with no rule. **Not seen in a real browser**:
+  the build environment could not run one, so the axe audit below predates the redesign and
+  must be re-run.
 
 ### Measured, not estimated
 

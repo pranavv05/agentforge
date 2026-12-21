@@ -16,6 +16,7 @@ export default function Loading() {
             <div className="skel skel--title" />
             <div className="skel skel--chips" />
           </div>
+          <div className="skel skel--strip" />
         </div>
 
         <div className="thread__scroll">

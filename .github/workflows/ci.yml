@@ -77,8 +77,28 @@ jobs:
       - name: Test with coverage
         run: npm run test:cov
 
+      # The implementation phase end to end, as a user and an agent would run it: the
+      # real connect CLI, the MCP server started from .mcp.json with nothing exported, the
+      # hook as the settings declare it, and the gate refusing a lazy test and a deleted one.
+      - name: End to end, implementation phase
+        run: npm run e2e:implement
+
       - name: Build
         run: npm run build
+
+      # The web app as a signed-in user would use it, against the production build: public
+      # pages, sign-up, every seeded spec and document view, an approval bound to its hash
+      # and its stale replay, the gate record, and the remote MCP endpoint. Spends nothing.
+      - name: End to end, web app
+        env:
+          BETTER_AUTH_SECRET: ci-only-secret-not-used-anywhere-else-0123456789
+          BETTER_AUTH_URL: http://localhost:3000
+          SDD_MCP_TOKEN: ci-only-mcp-token-0123456789abcdefghijkl
+        run: |
+          npm run db:reset && npm run db:seed
+          npm run start --workspace @agentforge/web > web.log 2>&1 &
+          for i in $(seq 1 30); do curl -sf http://localhost:3000/ > /dev/null && break; sleep 1; done
+          npm run e2e:web || (cat web.log; exit 1)
 
       - name: Upload coverage
         if: always()

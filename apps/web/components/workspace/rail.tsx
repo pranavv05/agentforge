@@ -26,6 +26,16 @@ export interface RailThread {
   readonly awaiting: boolean;
 }
 
+/** Up to two initials for the avatar, from the name the account was created with. */
+export function initials(name: string): string {
+  const parts = name.trim().split(/\s+/).filter(Boolean);
+  const letters = parts.length > 1 ? [parts[0], parts[parts.length - 1]] : parts;
+  return letters
+    .map((part) => (part ?? '').charAt(0).toUpperCase())
+    .join('')
+    .slice(0, 2);
+}
+
 export function Rail({
   threads,
   user,
@@ -57,14 +67,14 @@ export function Rail({
   );
 
   return (
-    <nav className="rail" aria-label="Threads">
+    <nav className="rail" aria-label="Specs">
       <div className="rail__top">
-        <Link className="rail__brand" href="/">
-          <span className="rail__mark" aria-hidden="true" />
-          AgentForge
-        </Link>
+        <p className="rail__heading">
+          Specs
+          <span className="rail__count tabular">{threads.length}</span>
+        </p>
 
-        <Link className="rail__new" href="/workspace">
+        <Link className="rail__new" href="/workspace/new">
           <span aria-hidden="true">+</span> New spec
         </Link>
       </div>
@@ -88,18 +98,25 @@ export function Rail({
 
         {rest.length > 0 && (
           <>
-            {waiting.length > 0 && <p className="rail__section">All threads</p>}
+            {waiting.length > 0 && <p className="rail__section">All specs</p>}
             {rest.map(item)}
           </>
         )}
       </div>
 
       <div className="rail__foot">
+        <span className="rail__avatar" aria-hidden="true">
+          {initials(user.name)}
+        </span>
         <span className="rail__who">
           <span className="rail__name">{user.name}</span>
           <span className="rail__role">{user.role}</span>
         </span>
-        <ThemeToggle />
+        {/* The dock carries the theme at desktop width; on a phone the dock is gone and the
+            drawer is the only place left for it. */}
+        <span className="rail__theme">
+          <ThemeToggle />
+        </span>
         <SignOutButton />
       </div>
     </nav>

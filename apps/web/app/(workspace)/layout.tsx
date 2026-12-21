@@ -50,13 +50,14 @@ export default async function WorkspaceLayout({ children }: { children: ReactNod
 
   return (
     <>
-      {/* Geist Mono, the same face the marketing site sets hashes and state names in.
-          Inter is self-hosted; this is the one webfont the workspace fetches. */}
-      <link rel="preconnect" href="https://fonts.googleapis.com" />
-      <link rel="preconnect" href="https://fonts.gstatic.com" crossOrigin="" />
+      {/* Geist and Geist Mono are self-hosted (see workspace.css); preloading the text face
+          means the first paint is already set in it rather than swapping a moment later. */}
       <link
-        href="https://fonts.googleapis.com/css2?family=Geist+Mono:wght@400;500&display=swap"
-        rel="stylesheet"
+        rel="preload"
+        href="/fonts/geist-variable.woff2"
+        as="font"
+        type="font/woff2"
+        crossOrigin=""
       />
       {/* Applies the saved theme before the first paint. Without it someone who chose
           dark gets a white flash on every navigation, which is worse than no toggle. */}

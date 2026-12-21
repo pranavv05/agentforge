@@ -71,7 +71,12 @@ describe('the loading skeleton', () => {
 
 describe('the example prompts', () => {
   const html = renderToStaticMarkup(
-    createElement(ExamplePrompts, { examples: ['First example', 'Second example'] }),
+    createElement(ExamplePrompts, {
+      examples: [
+        { label: 'First', text: 'First example' },
+        { label: 'Second', text: 'Second example' },
+      ],
+    }),
   );
 
   it('are buttons, not inert list items', () => {

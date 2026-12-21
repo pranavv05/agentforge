@@ -24,6 +24,34 @@ import { createClient, type SpecMode } from '@agentforge/contract';
 
 const client = createClient();
 
+/** The shortest request the composer sends. Below it the button stays off and says why. */
+const MIN_LENGTH = 20;
+
+/**
+ * Why the send button is off, or how to send when it is on.
+ *
+ * A disabled button with no reason was the composer's one silent failure: someone typing
+ * "add login" pressed Enter, nothing happened, and nothing said the request was too short.
+ * The visible line counts down; what a screen reader hears is a separate, coarser line
+ * that only changes when the reason changes, because a live region that updates on every
+ * keystroke is a stream of interruptions.
+ */
+function statusLine(length: number, needsRepo: boolean): string {
+  if (length > 0 && length < MIN_LENGTH) {
+    const more = MIN_LENGTH - length;
+    return `${String(more)} more character${more === 1 ? '' : 's'} to send`;
+  }
+  if (length > 0 && needsRepo) return 'Add the repository path to send';
+  return 'Enter to send · Shift+Enter for a new line';
+}
+
+function spokenStatus(length: number, needsRepo: boolean): string {
+  if (length === 0) return '';
+  if (length < MIN_LENGTH) return `Too short to send. At least ${String(MIN_LENGTH)} characters.`;
+  if (needsRepo) return 'Add the repository path to send.';
+  return 'Ready to send.';
+}
+
 /** A short title from the request text: first sentence or first line, whichever is shorter. */
 function deriveTitle(text: string): string {
   const firstLine = text.trim().split('\n')[0] ?? '';
@@ -65,7 +93,9 @@ export function Composer({ autoFocus = false }: { autoFocus?: boolean }) {
     };
   }, []);
 
-  const ready = text.trim().length >= 20 && (mode === 'greenfield' || repoPath.trim().length > 0);
+  const length = text.trim().length;
+  const needsRepo = mode === 'brownfield' && repoPath.trim().length === 0;
+  const ready = length >= MIN_LENGTH && !needsRepo;
 
   async function submit(): Promise<void> {
     if (!ready || pending) return;
@@ -165,14 +195,39 @@ export function Composer({ autoFocus = false }: { autoFocus?: boolean }) {
         </span>
 
         <button
-          className="composer__send"
+          className={`composer__send${pending ? ' is-pending' : ''}`}
           type="submit"
           disabled={!ready || pending}
-          aria-label="Start the spec"
+          aria-label={pending ? 'Starting the spec' : 'Start the spec'}
         >
-          {pending ? '…' : '↑'}
+          {pending ? (
+            <span className="composer__spin" aria-hidden="true" />
+          ) : (
+            <svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true" focusable="false">
+              <path
+                d="M8 13V3.5M3.5 7.5 8 3l4.5 4.5"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="1.7"
+                strokeLinecap="round"
+                strokeLinejoin="round"
+              />
+            </svg>
+          )}
         </button>
       </div>
+
+      <p className="composer__status">
+        <span className={ready ? 'composer__ready' : undefined} aria-hidden="true">
+          {statusLine(length, needsRepo)}
+        </span>
+        <span className="composer__count tabular" aria-hidden="true">
+          {text.length > 0 ? `${String(text.length)} / 5000` : ''}
+        </span>
+        <span className="visually-hidden" aria-live="polite">
+          {spokenStatus(length, needsRepo)}
+        </span>
+      </p>
 
       {error !== null && (
         <ErrorNote

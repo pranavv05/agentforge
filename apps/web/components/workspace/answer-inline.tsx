@@ -44,7 +44,8 @@ export function AnswerInline({
   const [error, setError] = useState<ErrorExplanation | null>(null);
   const [pending, setPending] = useState(false);
 
-  const complete = questions.every((q) => (answers[q.id] ?? '').trim().length > 0);
+  const answered = questions.filter((q) => (answers[q.id] ?? '').trim().length > 0).length;
+  const complete = answered === questions.length;
 
   async function submit(): Promise<void> {
     if (!complete || pending) return;
@@ -77,42 +78,62 @@ export function AnswerInline({
         void submit();
       }}
     >
-      {questions.map((q) => (
-        <div className="ans__item" key={q.id}>
-          <label className="ans__q" htmlFor={`ans-${q.id}`}>
-            {q.question}
-          </label>
+      {questions.length > 1 && (
+        <p className="ans__progress">
+          <span className="tabular">
+            {answered} of {questions.length}
+          </span>{' '}
+          answered · they are sent together, as one round
+        </p>
+      )}
 
-          {q.options.length > 0 && (
-            <div className="ans__opts">
-              {q.options.map((option) => (
-                <button
-                  className="ans__opt"
-                  key={option}
-                  type="button"
-                  onClick={() => {
-                    setAnswers((prev) => ({ ...prev, [q.id]: option }));
-                  }}
-                >
-                  {option}
-                </button>
-              ))}
-            </div>
-          )}
+      {questions.map((q, index) => {
+        const value = answers[q.id] ?? '';
+        return (
+          <div className={`ans__item${value.trim().length > 0 ? ' is-done' : ''}`} key={q.id}>
+            <label className="ans__q" htmlFor={`ans-${q.id}`}>
+              {questions.length > 1 && (
+                <span className="ans__n tabular" aria-hidden="true">
+                  {String(index + 1).padStart(2, '0')}
+                </span>
+              )}
+              {q.question}
+            </label>
 
-          <textarea
-            className="ans__input"
-            id={`ans-${q.id}`}
-            rows={2}
-            value={answers[q.id] ?? ''}
-            placeholder="Your answer"
-            onChange={(event) => {
-              const { value } = event.target;
-              setAnswers((prev) => ({ ...prev, [q.id]: value }));
-            }}
-          />
-        </div>
-      ))}
+            {q.options.length > 0 && (
+              <div className="ans__opts" role="group" aria-label="Suggested answers">
+                {q.options.map((option) => (
+                  <button
+                    className={`ans__opt${value === option ? ' is-on' : ''}`}
+                    key={option}
+                    type="button"
+                    aria-pressed={value === option}
+                    onClick={() => {
+                      setAnswers((prev) => ({ ...prev, [q.id]: option }));
+                    }}
+                  >
+                    {option}
+                  </button>
+                ))}
+              </div>
+            )}
+
+            <textarea
+              className="ans__input"
+              id={`ans-${q.id}`}
+              rows={2}
+              value={value}
+              placeholder={
+                q.options.length > 0 ? 'Pick a suggestion above, or write your own' : 'Your answer'
+              }
+              onChange={(event) => {
+                const { value: next } = event.target;
+                setAnswers((prev) => ({ ...prev, [q.id]: next }));
+              }}
+            />
+          </div>
+        );
+      })}
 
       {error !== null && (
         <ErrorNote

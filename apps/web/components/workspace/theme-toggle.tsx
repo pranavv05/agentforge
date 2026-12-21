@@ -1,56 +1,30 @@
 'use client';
 
 import { useEffect, useState } from 'react';
+import {
+  THEME_EVENT,
+  isThemeChoice,
+  setTheme,
+  storedTheme,
+  type ThemeChoice,
+} from '@/components/workspace/theme';
 
 /**
- * Light or dark, remembered.
- *
- * Three states rather than two: light, dark, or follow the system. "Follow the system"
- * is the default and is not a cosmetic nicety — someone whose machine switches at dusk
- * should not have this one app stay bright, and someone who has never touched this
- * control should never have been asked.
- *
- * The choice is stored per browser in `localStorage` and applied to the document
- * element, where `workspace.css` reads it. Nothing is sent to the server: a theme is not
- * an account setting, and making it one would mean a round trip before first paint.
+ * Light, dark, or follow the system: one button that cycles the three. The state itself
+ * lives in `theme.ts`, shared with the command palette, and this button follows a change
+ * made there.
  */
 
-const KEY = 'agentforge-theme';
+const NEXT: Record<ThemeChoice, ThemeChoice> = { system: 'light', light: 'dark', dark: 'system' };
 
-type Choice = 'system' | 'light' | 'dark';
-
-function isChoice(value: string | null): value is Choice {
-  return value === 'system' || value === 'light' || value === 'dark';
-}
-
-/** Reads the stored choice. Private windows and blocked storage both read as 'system'. */
-function stored(): Choice {
-  try {
-    const value = window.localStorage.getItem(KEY);
-    return isChoice(value) ? value : 'system';
-  } catch {
-    // Storage can throw outright, not merely return null, when site data is blocked.
-    // A theme preference is not worth an exception propagating out of a render.
-    return 'system';
-  }
-}
-
-function apply(choice: Choice): void {
-  const root = document.documentElement;
-  if (choice === 'system') root.removeAttribute('data-theme');
-  else root.setAttribute('data-theme', choice);
-}
-
-const NEXT: Record<Choice, Choice> = { system: 'light', light: 'dark', dark: 'system' };
-
-const LABEL: Record<Choice, string> = {
+const LABEL: Record<ThemeChoice, string> = {
   system: 'Theme: follows your system',
   light: 'Theme: light',
   dark: 'Theme: dark',
 };
 
 /** A sun, a moon, or a half-filled circle for "follow the system". */
-function Icon({ choice }: { choice: Choice }) {
+function Icon({ choice }: { choice: ThemeChoice }) {
   if (choice === 'light') {
     return (
       <svg viewBox="0 0 16 16" aria-hidden="true" focusable="false">
@@ -92,25 +66,26 @@ export function ThemeToggle() {
   // Starts at 'system' on both server and client so the first client render matches the
   // HTML. The real choice is read in the effect below; the inline script in the layout
   // has already applied it to the document, so the page itself never flashes.
-  const [choice, setChoice] = useState<Choice>('system');
+  const [choice, setChoice] = useState<ThemeChoice>('system');
   const [ready, setReady] = useState(false);
 
   useEffect(() => {
-    setChoice(stored());
+    setChoice(storedTheme());
     setReady(true);
+
+    // The palette can change the theme too; follow it so the icon is never stale.
+    const follow = (event: Event): void => {
+      const detail = (event as CustomEvent<unknown>).detail;
+      if (typeof detail === 'string' && isThemeChoice(detail)) setChoice(detail);
+    };
+    window.addEventListener(THEME_EVENT, follow);
+    return () => {
+      window.removeEventListener(THEME_EVENT, follow);
+    };
   }, []);
 
   function cycle(): void {
-    const next = NEXT[choice];
-    setChoice(next);
-    apply(next);
-
-    try {
-      window.localStorage.setItem(KEY, next);
-    } catch {
-      // The theme still applies for this page; it simply will not be remembered. That
-      // is a better outcome than refusing to switch at all.
-    }
+    setTheme(NEXT[choice]);
   }
 
   return (

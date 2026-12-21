@@ -32,8 +32,13 @@ you are meant to be building.
 6. Commit the change. The test gate runs against `HEAD` and refuses a dirty working tree.
 7. `complete_task` with evidence, the commit hash (`git rev-parse HEAD`) and, for every
    criterion the task verifies, the test that covers it (`path/to/file.test.ts > test name`).
-   The orchestrator runs the project's test command at that commit. If it fails, the task
-   stays in progress and you get the failing output: fix it, commit, and call again.
+   The orchestrator runs the project's test command at that commit. It then runs your named
+   tests against the commit the task was claimed at: **they must fail there and pass now**.
+   A test that already passed before your change does not test it and is refused. It also
+   lists every file you changed since the claim; deleting an existing test is refused, and so
+   is any added line that looks like a credential (read keys from the environment). If
+   any check fails, the task stays in progress and you get the reason: fix it, commit, and
+   call again.
 8. Repeat until `next_task` returns nothing.
 
 ## Rules

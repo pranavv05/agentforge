@@ -11,8 +11,7 @@ export function head(
 <title>${esc(title)}</title><meta name="description" content="${esc(desc)}">
 <meta name="theme-color" content="#ffffff">
 <link rel="icon" type="image/svg+xml" href="/static/logo.svg">
-<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Geist+Mono:wght@400;500&display=swap" rel="stylesheet">
+<link rel="preload" href="/fonts/geist-variable.woff2" as="font" type="font/woff2" crossorigin>
 <link href="https://cdn.jsdelivr.net/npm/@fortawesome/fontawesome-free@6.4.0/css/all.min.css" rel="stylesheet">
 <script>document.documentElement.classList.add("js")</script>
 <link href="/static/style.css" rel="stylesheet"><link href="/static/site.css" rel="stylesheet"></head>`;
@@ -28,13 +27,13 @@ let lgN = 0;
 export function logoMark(size = 30) {
   const id = `lg${String(lgN++ % 100000)}`;
   return `<svg class="lg" viewBox="0 0 40 40" width="${String(size)}" height="${String(size)}" role="img" aria-label="${BRAND} logo">
-<defs><linearGradient id="${id}b" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#2f6fe4"/><stop offset="1" stop-color="#8b7bff"/></linearGradient>
+<defs><linearGradient id="${id}b" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#5145d8"/><stop offset="1" stop-color="#8f88ff"/></linearGradient>
 <linearGradient id="${id}s" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#fff" stop-opacity=".28"/><stop offset="1" stop-color="#fff" stop-opacity="0"/></linearGradient></defs>
 <g class="lg-tile"><rect x="1" y="1" width="38" height="38" rx="11.5" fill="url(#${id}b)"/><rect x="1" y="1" width="38" height="19" rx="11.5" fill="url(#${id}s)"/></g>
 <path class="lg-a" pathLength="100" d="M11.5 29.5 20 10.5l8.5 19" fill="none" stroke="#fff" stroke-width="3.4" stroke-linecap="round" stroke-linejoin="round"/>
 <path class="lg-ck" pathLength="100" d="M15.6 24.6l3.4 3.2 5.6-6.4" fill="none" stroke="#34d399" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
 <circle class="lg-ring" cx="20" cy="10.5" r="3" fill="none" stroke="#fff" stroke-width="1.2"/>
-<circle class="lg-dot" cx="20" cy="10.5" r="3" fill="#fff"/><circle cx="20" cy="10.5" r="1.3" fill="#2f6fe4"/></svg>`;
+<circle class="lg-dot" cx="20" cy="10.5" r="3" fill="#fff"/><circle cx="20" cy="10.5" r="1.3" fill="#5145d8"/></svg>`;
 }
 
 export function logo() {

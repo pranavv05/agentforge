@@ -47,10 +47,14 @@ const PENDING: Readonly<Partial<Record<RouteName, string>>> = {};
  * sake of a demo, and every client generated from it would gain endpoints no client
  * should call.
  *
+ * `/api/mcp` is the Model Context Protocol's Streamable HTTP endpoint: its request and
+ * response shapes are MCP's JSON-RPC, defined by the protocol, not by this contract. It is
+ * token-authenticated and off unless configured; `test/remote-mcp.test.ts` covers it.
+ *
  * The exemption is a prefix list rather than a blanket skip, so a stray handler written
  * anywhere else is still caught.
  */
-const OUTSIDE_CONTRACT: readonly string[] = ['/api/auth/', '/api/public/'];
+const OUTSIDE_CONTRACT: readonly string[] = ['/api/auth/', '/api/public/', '/api/mcp'];
 
 function isOutsideContract(path: string): boolean {
   return OUTSIDE_CONTRACT.some((prefix) => path.startsWith(prefix));

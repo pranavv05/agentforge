@@ -1,85 +1,44 @@
 import type { Metadata } from 'next';
 import { getDb } from '@agentforge/db';
-import { listSpecs } from '@agentforge/orchestrator';
-import { Composer } from '@/components/workspace/composer';
-import { ExamplePrompts } from '@/components/workspace/example-prompts';
+import { awaitsHuman, getOverview, listSpecs } from '@agentforge/orchestrator';
+import { Overview } from '@/components/workspace/overview';
+import NewThreadPage from './new/page';
 
 export const metadata: Metadata = {
-  title: 'New spec',
+  title: 'Overview',
 };
 
+/** The home answers from the database on every request, never from a build-time render. */
+export const dynamic = 'force-dynamic';
+
+/** How many specs the home lists; the rail keeps the full history. */
+const LISTED = 50;
+
 /**
- * The empty state.
+ * The workspace home.
  *
- * One question and one box. The examples below it are real shapes the pipeline handles
- * — including a Hinglish request, because the Requirement Agent accepts mixed-language
- * input and produces English documents, and that is worth showing rather than claiming —
- * and choosing one fills the box.
- *
- * Someone with no specs yet also gets the three-step shape of what happens next. That is
- * the part a first-time user cannot infer from a text box: the product's whole point is
- * that documents stop at gates only a person can pass, and a user who does not know that
- * reads the first approval screen as friction rather than as the feature. It disappears
- * as soon as there is a thread, because after that it is clutter.
+ * With no specs yet there is nothing to count, so a first-time user gets the new-spec
+ * screen and its three-step explainer instead of a page of zeros. From the first spec on,
+ * the home is the overview: what waits on you, what the gate refused, who signed off.
  */
+export default function WorkspaceHome() {
+  const db = getDb();
+  const overview = getOverview(db);
+  if (overview.specs.total === 0) return <NewThreadPage />;
 
-const EXAMPLES: readonly string[] = [
-  'Export a finalised invoice as GST e-invoice JSON, refusing to produce a payload when a mandatory field is missing.',
-  'Deduct TDS at the Section 393 rate when paying a vendor, and record the payment code used.',
-  'Humein chahiye ki har financial year ka apna gap-free invoice numbering series ho.',
-];
-
-const STEPS: readonly { readonly title: string; readonly body: string }[] = [
-  {
-    title: 'Describe it',
-    body: 'Plain prose is fine. Choose “Existing repo” to have claims about your code checked against real files.',
-  },
-  {
-    title: 'Pass three gates',
-    body: 'Requirements, design and tasks each stop for you. Your approval binds to the exact document you read.',
-  },
-  {
-    title: 'Hand it to Claude Code',
-    body: 'Approving the tasks is what lets it edit files — and only after it has claimed one.',
-  },
-];
-
-export default function NewThreadPage() {
-  const firstRun =
-    listSpecs(getDb(), { status: null, mode: null, limit: 1, offset: 0 }).specs.length === 0;
+  const specs = listSpecs(db, { status: null, mode: null, limit: LISTED, offset: 0 }).specs.map(
+    (spec) => ({
+      id: spec.id,
+      title: spec.title,
+      status: spec.status,
+      mode: spec.mode,
+      awaiting: awaitsHuman(spec.status),
+    }),
+  );
 
   return (
-    <main id="main" tabIndex={-1} className="stage">
-      <div className="empty">
-        <div className="empty__inner">
-          <h1 className="empty__title">What do you want to build?</h1>
-          <p className="empty__lede">
-            Describe it in plain prose. The Requirement Agent turns it into EARS statements with
-            testable acceptance criteria, asks you questions where it cannot, and every document
-            stops at a gate you have to pass.
-          </p>
-
-          <Composer autoFocus />
-
-          <ExamplePrompts examples={EXAMPLES} />
-
-          {firstRun && (
-            <section className="steps" aria-labelledby="steps-h">
-              <h2 className="steps__title" id="steps-h">
-                How this works
-              </h2>
-              <ol className="steps__list">
-                {STEPS.map((step) => (
-                  <li className="steps__item" key={step.title}>
-                    <strong>{step.title}</strong>
-                    <span>{step.body}</span>
-                  </li>
-                ))}
-              </ol>
-            </section>
-          )}
-        </div>
-      </div>
+    <main id="main" tabIndex={-1} className="stage ovStage">
+      <Overview overview={overview} specs={specs} />
     </main>
   );
 }

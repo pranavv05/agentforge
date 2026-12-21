@@ -12,7 +12,7 @@
 .logo .lg {
   flex: none;
   overflow: visible;
-  filter: drop-shadow(0 3px 8px rgba(79, 100, 240, 0.38));
+  filter: drop-shadow(0 3px 8px rgba(81, 69, 216, 0.38));
   transition: transform 0.35s cubic-bezier(0.2, 1.4, 0.4, 1);
 }
 .logo:hover .lg {
@@ -20,7 +20,7 @@
 }
 .logo-t b {
   font-weight: 800;
-  background: linear-gradient(100deg, #2f6fe4, #7ab1fe 55%, #8b7bff);
+  background: linear-gradient(100deg, #4337c4, #5d52e0 55%, #7c74ee);
   -webkit-background-clip: text;
   background-clip: text;
   color: transparent;
@@ -100,17 +100,17 @@
 
 /* ---------- "caught" states: a guardrail doing its job is not an error ---------- */
 .tag.caught {
-  background: #0b1220;
+  background: #17171a;
   color: #fff;
 }
 .tag.caught i {
-  color: #7ab1fe;
+  color: #8f88ff;
   font-size: 10px;
 }
 .verdict.caught {
-  background: #f3f7ff;
-  border: 1px solid #cfe0ff;
-  border-left: 4px solid #0b1220;
+  background: #f6f5ff;
+  border: 1px solid #dcd9fd;
+  border-left: 4px solid #17171a;
 }
 .verdict.caught b.ct {
   display: flex;
@@ -119,7 +119,7 @@
   font-size: 15px;
 }
 .verdict.caught b.ct i {
-  color: #0b1220;
+  color: #17171a;
 }
 .verdict.caught .why {
   margin: 6px 0 0;
@@ -130,13 +130,13 @@
   margin: 10px 0 0;
   padding: 10px 12px;
   background: #fff;
-  border: 1px dashed #b7cdf5;
+  border: 1px dashed #d2cff8;
   border-radius: 10px;
   font-size: 13px;
   color: var(--ink2);
 }
 .verdict.caught .fix b {
-  color: #1d4fb8;
+  color: #4a3fcf;
 }
 .verdict.caught .btn {
   margin-top: 10px;
@@ -163,10 +163,10 @@
   color: var(--acc2);
 }
 .fchip.bad {
-  border-color: #cfe0ff;
+  border-color: #dcd9fd;
 }
 .fchip.bad i {
-  color: #0b1220;
+  color: #17171a;
 }
 
 /* ---------- destination page layout ---------- */
@@ -184,7 +184,7 @@ body.site {
   inset: -220px -10% auto -10%;
   height: 560px;
   background:
-    radial-gradient(55% 60% at 30% 35%, rgba(122, 177, 254, 0.26), transparent 70%),
+    radial-gradient(55% 60% at 30% 35%, rgba(143, 136, 255, 0.26), transparent 70%),
     radial-gradient(30% 40% at 88% 20%, rgba(139, 123, 255, 0.14), transparent 70%);
   z-index: -1;
 }
@@ -213,7 +213,7 @@ body.site {
   max-width: 860px;
 }
 .ph h1 .hl {
-  background: linear-gradient(100deg, #2f6fe4, #7ab1fe 50%, #8b7bff);
+  background: linear-gradient(100deg, #4337c4, #5d52e0 50%, #7c74ee);
   -webkit-background-clip: text;
   background-clip: text;
   color: transparent;
@@ -349,7 +349,7 @@ section.ps.alt {
   color: var(--acc2);
 }
 .pbtn.atk i {
-  color: #0b1220;
+  color: #17171a;
 }
 .pbtn.good i {
   color: var(--ok);
@@ -372,7 +372,7 @@ section.ps.alt {
   text-transform: uppercase;
   color: var(--mute2);
   border-bottom: 1px solid var(--line);
-  background: #fbfcfe;
+  background: #fafaf9;
   display: flex;
   justify-content: space-between;
 }
@@ -479,8 +479,8 @@ section.ps.alt {
   border: 1px dashed var(--mute2);
 }
 .cv {
-  background: #0b1220;
-  color: #d6e2ff;
+  background: #17171a;
+  color: #e2e0fe;
   border-radius: 14px;
   overflow: auto;
   max-height: 360px;
@@ -498,13 +498,13 @@ section.ps.alt {
   width: 42px;
   text-align: right;
   margin-right: 14px;
-  color: #5b6b8c;
+  color: #5c5c64;
   user-select: none;
   padding-right: 8px;
-  border-right: 1px solid #1f2c47;
+  border-right: 1px solid #25242e;
 }
 .cv .r.hit {
-  background: rgba(122, 177, 254, 0.22);
+  background: rgba(143, 136, 255, 0.22);
 }
 .cv .r.hit .n {
   color: #fff;
@@ -621,7 +621,7 @@ a.fc .go {
 }
 .cta2 p {
   margin: 0;
-  color: #bcc8e0;
+  color: #d4d4cf;
   position: relative;
   font-size: 14.5px;
 }
@@ -745,7 +745,7 @@ a.fc .go {
   background: var(--bg2);
 }
 .etbl tr.ex td {
-  background: #fbfcfe;
+  background: #fafaf9;
   padding: 14px 18px;
 }
 .etbl .http {
@@ -770,7 +770,7 @@ a.fc .go {
   align-items: center;
   padding: 14px 18px;
   border-bottom: 1px solid var(--line);
-  background: #fbfcfe;
+  background: #fafaf9;
   flex-wrap: wrap;
 }
 .tpl-h h3 {
@@ -780,8 +780,8 @@ a.fc .go {
 .tpl pre {
   margin: 0;
   padding: 16px 18px;
-  background: #0b1220;
-  color: #d6e2ff;
+  background: #17171a;
+  color: #e2e0fe;
   font-size: 12.5px;
   line-height: 1.65;
   overflow: auto;
@@ -789,8 +789,8 @@ a.fc .go {
   white-space: pre-wrap;
 }
 .hookout {
-  background: #0b1220;
-  color: #d6e2ff;
+  background: #17171a;
+  color: #e2e0fe;
   border-radius: 12px;
   padding: 12px 14px;
   font-size: 12.5px;
@@ -817,8 +817,8 @@ a.fc .go {
   animation: swap 0.3s both;
 }
 .walk div.deny {
-  border-color: #cfe0ff;
-  background: #f3f7ff;
+  border-color: #dcd9fd;
+  background: #f6f5ff;
 }
 .walk div.allow {
   border-color: #bfe6cd;
@@ -867,7 +867,7 @@ a.fc .go {
   outline-offset: 2px;
 }
 .rec {
-  background: linear-gradient(160deg, #0b1220, #1f3159);
+  background: linear-gradient(160deg, #17171a, #2a2840);
   color: #fff;
   border-radius: 22px;
   padding: 26px;
@@ -893,7 +893,7 @@ a.fc .go {
   position: relative;
 }
 .rec p {
-  color: #c9d6ee;
+  color: #d4d4cf;
   font-size: 14.5px;
   margin: 0 0 12px;
   position: relative;
@@ -904,7 +904,7 @@ a.fc .go {
 .rec ul {
   margin: 0 0 14px;
   padding-left: 18px;
-  color: #dbe6fb;
+  color: #e4e2fb;
   font-size: 14px;
   position: relative;
 }
@@ -925,7 +925,7 @@ a.fc .go {
 }
 .vs .side-c.us {
   background: var(--acc-bg);
-  border-color: #bcd6fb;
+  border-color: #d6d3fb;
 }
 .vs h3 {
   margin: 0 0 4px;
@@ -1019,72 +1019,6 @@ a.fc .go {
   -webkit-mask-image: linear-gradient(#000 55%, transparent);
   mask-image: linear-gradient(#000 55%, transparent);
 }
-.agent-cursor {
-  position: absolute;
-  left: 0;
-  top: 0;
-  z-index: 6;
-  pointer-events: none;
-  transition: transform 1.15s cubic-bezier(0.65, 0, 0.25, 1);
-  will-change: transform;
-}
-.agent-cursor svg {
-  display: block;
-  filter: drop-shadow(0 4px 8px rgba(11, 18, 32, 0.3));
-}
-.agent-cursor .lb {
-  position: absolute;
-  left: 18px;
-  top: 18px;
-  background: #0b1220;
-  color: #fff;
-  font-size: 11px;
-  font-weight: 700;
-  padding: 3px 9px;
-  border-radius: 99px;
-  white-space: nowrap;
-  display: flex;
-  gap: 6px;
-  align-items: center;
-}
-.agent-cursor .lb i {
-  width: 6px;
-  height: 6px;
-  border-radius: 50%;
-  background: #34d399;
-  animation: pulse 1.6s infinite;
-}
-.agent-cursor .rp {
-  position: absolute;
-  left: -14px;
-  top: -14px;
-  width: 28px;
-  height: 28px;
-  border-radius: 50%;
-  border: 2px solid #4f8ff0;
-  opacity: 0;
-}
-.agent-cursor.click .rp {
-  animation: rp 0.6s ease-out;
-}
-@keyframes rp {
-  from {
-    opacity: 0.9;
-    transform: scale(0.3);
-  }
-  to {
-    opacity: 0;
-    transform: scale(2.2);
-  }
-}
-.fchip.hot,
-.hs-kpis a.hot {
-  box-shadow:
-    0 0 0 3px rgba(79, 143, 240, 0.35),
-    var(--shadow);
-  border-color: var(--acc2);
-}
-
 /* ---------- misc ---------- */
 .hint-r {
   font-size: 12.5px;
@@ -1123,9 +1057,6 @@ a.fc .go {
   .srow {
     grid-template-columns: 96px 1fr 62px;
   }
-  .agent-cursor {
-    display: none;
-  }
 }
 @media (prefers-reduced-motion: reduce) {
   .lg-tile,
@@ -1145,28 +1076,13 @@ a.fc .go {
   .lg-ring {
     display: none;
   }
-  #agent-field,
-  .agent-cursor {
+  #agent-field {
     display: none;
   }
   .bk-link i,
   .bk-bill i {
     animation: none;
   }
-}
-
-.agent-cursor .lb em {
-  font-style: normal;
-}
-.agent-cursor .lb {
-  transition: 0.25s;
-}
-.agent-cursor .lb.say {
-  background: #2f6fe4;
-}
-.hs-win .side a.hot,
-.hs-win tr.hot td {
-  background: var(--acc-bg);
 }
 
 /* ---------- bring your own key ---------- */
@@ -1178,16 +1094,16 @@ a.fc .go {
   align-items: stretch;
 }
 .bk-flow {
-  background: #0b1220;
-  border: 1px solid #1b2744;
+  background: #17171a;
+  border: 1px solid #22212b;
   border-radius: 26px;
   padding: 34px 26px 26px;
-  color: #dbe6fb;
+  color: #e4e2fb;
   position: relative;
   overflow: hidden;
   box-shadow:
-    0 2px 6px rgba(16, 24, 40, 0.05),
-    0 50px 100px -40px rgba(20, 40, 100, 0.55);
+    0 2px 6px rgba(20, 20, 24, 0.05),
+    0 50px 100px -40px rgba(40, 34, 90, 0.55);
 }
 .bk-flow:before {
   content: '';
@@ -1197,7 +1113,7 @@ a.fc .go {
   border-radius: 50%;
   left: -120px;
   top: -200px;
-  background: radial-gradient(closest-side, rgba(79, 143, 240, 0.28), transparent);
+  background: radial-gradient(closest-side, rgba(109, 98, 240, 0.28), transparent);
 }
 .bk-row {
   display: grid;
@@ -1206,8 +1122,8 @@ a.fc .go {
   position: relative;
 }
 .bk-node {
-  background: #0f1a33;
-  border: 1px solid #26365a;
+  background: #141318;
+  border: 1px solid #2a2840;
   border-radius: 18px;
   padding: 16px 14px;
   text-align: center;
@@ -1221,8 +1137,8 @@ a.fc .go {
   place-items: center;
   margin: 0 auto 10px;
   font-size: 17px;
-  color: #05122b;
-  background: #7ab1fe;
+  color: #17171a;
+  background: #8f88ff;
 }
 .bk-node.v .ic2 {
   background: #c4b5fd;
@@ -1240,16 +1156,16 @@ a.fc .go {
   display: block;
   margin-top: 3px;
   font-size: 12px;
-  color: #8da2c9;
+  color: #85858e;
   line-height: 1.4;
 }
 .bk-key {
   margin-top: 10px;
   font-family: var(--mono);
   font-size: 11px;
-  color: #7ab1fe;
-  background: #0b1220;
-  border: 1px dashed #2a3f6e;
+  color: #8f88ff;
+  background: #17171a;
+  border: 1px dashed #2e2c44;
   border-radius: 9px;
   padding: 6px 8px;
   white-space: nowrap;
@@ -1262,14 +1178,14 @@ a.fc .go {
   display: inline-block;
   width: 6px;
   height: 11px;
-  background: #7ab1fe;
+  background: #8f88ff;
   vertical-align: -2px;
   animation: blink 1s steps(1) infinite;
 }
 .bk-link {
   position: relative;
   height: 2px;
-  background: repeating-linear-gradient(90deg, #2a3f6e 0 5px, transparent 5px 9px);
+  background: repeating-linear-gradient(90deg, #2e2c44 0 5px, transparent 5px 9px);
 }
 .bk-link i {
   position: absolute;
@@ -1278,8 +1194,8 @@ a.fc .go {
   width: 10px;
   height: 10px;
   border-radius: 50%;
-  background: #7ab1fe;
-  box-shadow: 0 0 12px #7ab1fe;
+  background: #8f88ff;
+  box-shadow: 0 0 12px #8f88ff;
   animation: bk-run 2.2s linear infinite;
 }
 .bk-link.l2 i {
@@ -1377,14 +1293,14 @@ a.fc .go {
 .bk-foot span {
   font-size: 11.5px;
   font-weight: 650;
-  color: #9fb0cf;
-  border: 1px solid #26365a;
+  color: #a3a3ab;
+  border: 1px solid #2a2840;
   border-radius: 99px;
   padding: 4px 11px;
-  background: rgba(15, 26, 51, 0.7);
+  background: rgba(20, 20, 24, 0.7);
 }
 .bk-foot span i {
-  color: #7ab1fe;
+  color: #8f88ff;
   margin-right: 5px;
 }
 .bk-side {
@@ -1498,7 +1414,7 @@ a.fc .go {
     width: 2px;
     height: 40px;
     margin: 0 auto;
-    background: repeating-linear-gradient(180deg, #2a3f6e 0 5px, transparent 5px 9px);
+    background: repeating-linear-gradient(180deg, #2e2c44 0 5px, transparent 5px 9px);
   }
   .bk-link i {
     left: -4px;
@@ -1534,8 +1450,8 @@ a.fc .go {
   flex: none;
 }
 .sample.caught-s {
-  border-color: #cfe0ff;
-  background: #f6f9ff;
+  border-color: #dcd9fd;
+  background: #f8f7ff;
 }
 
 /*
@@ -1547,4 +1463,225 @@ a.fc .go {
   margin: 1em 0;
   font-size: 1.17em;
   font-weight: 700;
+}
+
+/* ============================================================================
+ * Third pass: the workspace's language, on the marketing site.
+ *
+ * One block, last, so it reads as one decision and wins without !important: the same
+ * self-hosted Geist the workspace uses, near-black ink, display headings set heavier and
+ * tighter, 8px controls instead of pills, and hairlines rather than shadows for edges.
+ * The gradients that tinted every section are cut back to one restrained glow behind the
+ * hero; colour stays for the verdicts the product shows. Copy and figures are untouched.
+ * Rationale: docs/design/ui-redesign.md, "Third pass".
+ * ========================================================================== */
+
+@font-face {
+  font-family: 'Geist';
+  src: url('/fonts/geist-variable.woff2') format('woff2');
+  font-weight: 100 900;
+  font-style: normal;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: 'Geist Mono';
+  src: url('/fonts/geist-mono-variable.woff2') format('woff2');
+  font-weight: 100 900;
+  font-style: normal;
+  font-display: swap;
+}
+
+:root {
+  --ink: #0c0c0e;
+  --ink2: #37373d;
+  --mute: #56565e;
+  --mute2: #65656d;
+  --line: #ebebe7;
+  --line2: #dbdbd6;
+  --bg2: #fbfbfa;
+  --bg3: #f5f5f3;
+  --acc2: #4f46e5;
+  --acc-ink: #4338ca;
+  --acc-bg: #eef0ff;
+  --font: 'Geist', 'Inter', ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+  --display: 'Geist', 'Inter', ui-sans-serif, system-ui, sans-serif;
+  --mono: 'Geist Mono', ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  --shadow: 0 0 0 1px rgba(12, 12, 14, 0.06), 0 1px 2px rgba(12, 12, 14, 0.04);
+  --shadow2: 0 0 0 1px rgba(12, 12, 14, 0.06), 0 24px 60px -24px rgba(12, 12, 14, 0.22);
+}
+
+body {
+  font-family: var(--font);
+  color: var(--ink);
+}
+
+/* Controls: 8px radius and a hairline, as in the workspace. */
+.btn {
+  border-radius: 8px;
+  padding: 10px 18px;
+  font-weight: 500;
+  font-size: 14px;
+  letter-spacing: -0.005em;
+}
+
+.btn.sm {
+  border-radius: 7px;
+}
+
+.btn:hover {
+  transform: none;
+}
+
+.btn.dark {
+  background: var(--ink);
+  border-color: var(--ink);
+}
+
+.btn.dark:hover {
+  background: #26262b;
+}
+
+/* Nav: a hairline once scrolled, nothing before. */
+.nav {
+  background: rgba(252, 252, 251, 0.8);
+}
+
+.nav-in {
+  height: 64px;
+}
+
+.logo {
+  font-weight: 600;
+  font-size: 17px;
+  letter-spacing: -0.025em;
+}
+
+.menu > li > button,
+.menu > li > a {
+  font-weight: 500;
+}
+
+/* Hero: one glow, cut back, over a faint grid that fades out, so depth comes from the
+   type and the gate mock rather than from colour. */
+.hero:before {
+  background:
+    radial-gradient(48% 52% at 50% 34%, rgba(79, 70, 229, 0.13), transparent 72%),
+    linear-gradient(rgba(12, 12, 14, 0.045) 1px, transparent 1px) 0 0 / 56px 56px,
+    linear-gradient(90deg, rgba(12, 12, 14, 0.045) 1px, transparent 1px) 0 0 / 56px 56px;
+  mask-image: radial-gradient(70% 60% at 50% 30%, #000 30%, transparent 75%);
+}
+
+h1.display {
+  font-family: var(--display);
+  font-weight: 600;
+  letter-spacing: -0.05em;
+  line-height: 0.98;
+}
+
+h1.display .hl {
+  background: linear-gradient(100deg, #0c0c0e 10%, #4f46e5 90%);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+}
+
+.lead {
+  color: var(--mute);
+  letter-spacing: -0.01em;
+}
+
+.badge {
+  border-radius: 8px;
+  padding: 5px 12px 5px 6px;
+  box-shadow: none;
+}
+
+.badge em {
+  border-radius: 5px;
+}
+
+/* Sections: bigger, tighter headings and more air. */
+section.s {
+  padding: 112px 0;
+}
+
+.eyebrow {
+  color: var(--mute2);
+  font-weight: 500;
+  letter-spacing: 0.08em;
+}
+
+h2.t {
+  font-family: var(--display);
+  font-size: clamp(34px, 4.6vw, 60px);
+  font-weight: 600;
+  letter-spacing: -0.048em;
+  line-height: 1;
+}
+
+.mani {
+  font-family: var(--display);
+  letter-spacing: -0.04em;
+}
+
+.ph h1 {
+  font-family: var(--display);
+  font-weight: 600;
+  letter-spacing: -0.048em;
+}
+
+/* Cards: a hairline ring instead of a drop shadow. */
+.bcard,
+.panel,
+.win {
+  box-shadow: var(--shadow);
+}
+
+.stat .v,
+.big-num {
+  font-family: var(--display);
+  font-weight: 600;
+  letter-spacing: -0.05em;
+}
+
+/* Closing call to action: near-black, one glow, the same display type. */
+.cta {
+  border-radius: 20px;
+  background: #0c0c0e;
+}
+
+.cta:before {
+  background: radial-gradient(closest-side, rgba(79, 70, 229, 0.42), transparent);
+}
+
+.cta h2 {
+  font-family: var(--display);
+  font-weight: 600;
+  letter-spacing: -0.048em;
+}
+
+/* Footer: quieter, a hairline, small type. */
+footer.f {
+  padding: 64px 0 36px;
+  margin-top: 64px;
+  background: var(--bg2);
+}
+
+.fgrid h6,
+.fgrid .gh {
+  font-weight: 500;
+}
+
+.fgrid a {
+  font-size: 14px;
+  color: var(--mute);
+}
+
+.fgrid a:hover {
+  color: var(--ink);
+}
+
+.fbot {
+  font-size: 13px;
 }

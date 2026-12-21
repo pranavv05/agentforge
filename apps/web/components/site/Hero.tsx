@@ -73,7 +73,9 @@ function AgentField({ host }: { host: React.RefObject<HTMLElement | null> }) {
     }
     let pts: P[] = [];
     const pks: Pk[] = [];
-    const COLS = ['122,177,254', '122,177,254', '139,123,255', '52,211,153'] as const;
+    // Agents in the workspace's indigo and its neutral grey. No green: green is kept for
+    // what code verified, and the field is the part that only proposes.
+    const COLS = ['143,136,255', '143,136,255', '107,107,115', '81,69,216'] as const;
     // Indexing by a computed number is `| undefined` under noUncheckedIndexedAccess.
     // COLS is a tuple, so element 0 is known to exist and closes the gap honestly.
     const colour = (i: number): string => COLS[i % COLS.length] ?? COLS[0];
@@ -146,7 +148,7 @@ function AgentField({ host }: { host: React.RefObject<HTMLElement | null> }) {
             ay = p.y - q.y,
             d = ax * ax + ay * ay;
           if (d < LINK * LINK) {
-            ctx.strokeStyle = `rgba(${p.c},${(0.3 * (1 - Math.sqrt(d) / LINK)).toFixed(3)})`;
+            ctx.strokeStyle = `rgba(${p.c},${(0.22 * (1 - Math.sqrt(d) / LINK)).toFixed(3)})`;
             ctx.beginPath();
             ctx.moveTo(p.x, p.y);
             ctx.lineTo(q.x, q.y);
@@ -157,7 +159,7 @@ function AgentField({ host }: { host: React.RefObject<HTMLElement | null> }) {
           cy = my - p.y,
           cd = Math.sqrt(cx * cx + cy * cy);
         if (cd < 170) {
-          ctx.strokeStyle = `rgba(47,111,228,${(0.45 * (1 - cd / 170)).toFixed(3)})`;
+          ctx.strokeStyle = `rgba(81,69,216,${(0.4 * (1 - cd / 170)).toFixed(3)})`;
           ctx.beginPath();
           ctx.moveTo(p.x, p.y);
           ctx.lineTo(mx, my);
@@ -165,7 +167,7 @@ function AgentField({ host }: { host: React.RefObject<HTMLElement | null> }) {
         }
       }
       for (const p of pts) {
-        ctx.fillStyle = `rgba(${p.c},.9)`;
+        ctx.fillStyle = `rgba(${p.c},.7)`;
         ctx.beginPath();
         ctx.arc(p.x, p.y, p.r, 0, 6.2832);
         ctx.fill();
@@ -217,129 +219,122 @@ function AgentField({ host }: { host: React.RefObject<HTMLElement | null> }) {
   return <canvas id="agent-field" ref={cv} aria-hidden="true" />;
 }
 
-/** An AI cursor that roams the hero dashboard and "clicks" through it. */
-function AgentCursor({ stage }: { stage: React.RefObject<HTMLElement | null> }) {
-  const cur = useRef<HTMLDivElement>(null);
-  const lab = useRef<HTMLElement>(null);
-  const lb = useRef<HTMLSpanElement>(null);
-  useEffect(() => {
-    const st = stage.current,
-      c = cur.current;
-    if (!st || !c || matchMedia('(prefers-reduced-motion: reduce)').matches || innerWidth < 700) {
-      return;
-    }
-    const plan = [
-      {
-        sel: '.hs-win .side a:nth-of-type(3)',
-        who: 'Context agent',
-        say: 'reading your repository\u2026',
-      },
-      { sel: '.hs-kpis a:nth-child(2)', who: 'Verifier', say: '92% of claims verified' },
-      { sel: '.fchip.c1', who: 'Verifier', say: 'tds.ts:L9-17 \u2713' },
-      {
-        sel: '.hs-win tr[data-href]:nth-of-type(1)',
-        who: 'Requirements agent',
-        say: 'draft ready for review',
-      },
-      { sel: '.fchip.c2', who: 'Orchestrator', say: 'holding the edit at the gate' },
-      {
-        sel: '.hs-win tr[data-href]:nth-of-type(2)',
-        who: 'Tasks agent',
-        say: '6 tasks, all traced',
-      },
-      { sel: '.fchip.c3', who: 'Orchestrator', say: 'approval bound to a hash' },
-    ];
-    let i = 0,
-      vis = true,
-      hot: Element | null = null,
-      timer: ReturnType<typeof setTimeout>;
-    /**
-     * Whether this effect is still mounted.
-     *
-     * Read through a function rather than as a variable or a property: once the first
-     * `if` narrows it, TypeScript keeps that narrowing across the `await`s below and
-     * decides the later checks can never fire. They can — the cleanup runs on unmount
-     * while this loop is sleeping — and a call's result is not narrowed that way.
-     */
-    let stopped = false;
-    const isStopped = (): boolean => stopped;
-    const io = new IntersectionObserver((es) => {
-      vis = es[0]?.isIntersecting ?? false;
-    });
-    io.observe(st);
-    const sleep = (ms: number) =>
-      new Promise<void>((r) => {
-        timer = setTimeout(r, ms);
-      });
-    const step = async () => {
-      if (isStopped()) return;
-      if (!vis || document.hidden) {
-        timer = setTimeout(() => void step(), 700);
-        return;
-      }
-      const p = plan[i++ % plan.length];
-      if (p === undefined) {
-        timer = setTimeout(() => void step(), 400);
-        return;
-      }
-      const t = st.querySelector(p.sel) ?? document.querySelector(p.sel);
-      if (!t) {
-        timer = setTimeout(() => void step(), 400);
-        return;
-      }
-      const s = st.getBoundingClientRect(),
-        r = t.getBoundingClientRect();
-      c.style.transform = `translate(${(r.left - s.left + Math.min(r.width * 0.55, r.width - 14)).toFixed(1)}px,${(r.top - s.top + r.height * 0.55).toFixed(1)}px)`;
-      if (lab.current) lab.current.textContent = p.who;
-      lb.current?.classList.remove('say');
-      await sleep(1250);
-      if (isStopped()) return;
-      hot?.classList.remove('hot');
-      t.classList.add('hot');
-      hot = t;
-      c.classList.remove('click');
-      // Forces a reflow, so removing and re-adding the class restarts the animation
-      // instead of the two being coalesced into no change at all.
-      void c.getBoundingClientRect();
-      c.classList.add('click');
-      if (lab.current) lab.current.textContent = p.say;
-      lb.current?.classList.add('say');
-      await sleep(1900);
-      void step();
-    };
-    c.style.transform = 'translate(40px,30px)';
-    timer = setTimeout(() => void step(), 1600);
-    return () => {
-      stopped = true;
-      clearTimeout(timer);
-      io.disconnect();
-      hot?.classList.remove('hot');
-    };
-  }, [stage]);
+/**
+ * The verdict shapes the workspace draws: a tick and a cross on a filled disc. The shape
+ * carries the meaning and the colour only reinforces it, as in the product.
+ */
+function Glyph({ verdict }: { verdict: 'pass' | 'fail' }) {
   return (
-    <div className="agent-cursor" ref={cur} aria-hidden="true">
-      <span className="rp" />
-      <svg width="24" height="24" viewBox="0 0 24 24">
-        <path
-          d="M3.5 2.5l7.2 19 3.1-8.1 8.1-3.1z"
-          fill="#0b1220"
-          stroke="#fff"
-          strokeWidth="1.7"
-          strokeLinejoin="round"
-        />
-      </svg>
-      <span className="lb" ref={lb}>
-        <i />
-        <em ref={lab}>Context agent</em>
-      </span>
-    </div>
+    <svg
+      className={`vg vg--${verdict}`}
+      viewBox="0 0 16 16"
+      width="16"
+      height="16"
+      aria-hidden="true"
+      focusable="false"
+    >
+      <circle cx="8" cy="8" r="7.25" fill="currentColor" />
+      <path
+        d={verdict === 'pass' ? 'M4.9 8.3l2.1 2.1 4.1-4.5' : 'M5.6 5.6l4.8 4.8M10.4 5.6l-4.8 4.8'}
+        fill="none"
+        stroke="#fff"
+        strokeWidth="1.6"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      />
+    </svg>
+  );
+}
+
+/**
+ * The hero's picture: one run of the test gate, refusing.
+ *
+ * It used to be a generic dashboard (a welcome line, four tiles, a table of specs), which
+ * is what every AI tool's hero shows and says nothing about this one. What this product
+ * has that others do not is the moment on screen here: an agent says a task is done and
+ * deterministic code says it is not. The sentences are the ones the workspace's gate
+ * record actually renders for these verdicts (`components/workspace/gate-model.ts`), so
+ * the picture shows the product rather than an idea of it. The identifiers are examples.
+ *
+ * A figure with real text rather than an image: it reads with CSS off, it translates,
+ * and a screen reader gets the same story in order. Nothing in it is a link, because
+ * nothing in it does anything.
+ */
+function GateRecord() {
+  return (
+    <figure className="win hs-win gm" aria-labelledby="gm-cap">
+      <div className="win-bar">
+        <i className="dot" />
+        <i className="dot" />
+        <i className="dot" />
+        <span className="gm-path">
+          <LogoMark size={14} /> Gate record
+        </span>
+      </div>
+
+      <div className="gm-body">
+        <p className="gm-claim">
+          <span className="gm-who">Claude Code</span>
+          <span className="gm-said">
+            <code>complete_task</code> TASK-002 · “Done. Tests added and passing.”
+          </span>
+        </p>
+
+        <article className="gm-task">
+          <header className="gm-task-head">
+            <code className="gm-key">TASK-002</code>
+            <b className="gm-title">Deduct TDS at the Section 393 rate</b>
+            <span className="gm-badge">Refused</span>
+          </header>
+
+          <ul className="gm-checks">
+            <li className="gm-check ok">
+              <Glyph verdict="pass" />
+              <span className="gm-label">Tests at the commit</span>
+              <span className="gm-line">
+                Tests passed at <code>4e1c09a2b7f3</code>
+              </span>
+              <span className="gm-ev">
+                <code>npm test</code> · exit 0
+              </span>
+            </li>
+            <li className="gm-check bad">
+              <Glyph verdict="fail" />
+              <span className="gm-label">Fail-before proof</span>
+              <span className="gm-line">
+                The named tests did not fail before the change, so they prove nothing
+              </span>
+              <span className="gm-ev">
+                before at <code>9b20e4d1c6a8</code>: exit 0
+              </span>
+            </li>
+            <li className="gm-check ok">
+              <Glyph verdict="pass" />
+              <span className="gm-label">Scope</span>
+              <span className="gm-line">All 3 files changed stayed inside the task’s scope</span>
+              <span className="gm-ev">
+                <code>9b20e4d1c6a8</code> → this commit
+              </span>
+            </li>
+          </ul>
+
+          <footer className="gm-verdict">
+            <Glyph verdict="fail" />
+            Completion refused. The task stays open.
+          </footer>
+        </article>
+      </div>
+
+      <figcaption className="gm-cap" id="gm-cap">
+        The model proposes. Code decides.
+      </figcaption>
+    </figure>
   );
 }
 
 export function Hero() {
   const signedIn = useSignedIn();
   const hero = useRef<HTMLElement>(null);
-  const stage = useRef<HTMLDivElement>(null);
   return (
     <>
       <div id="sp" aria-hidden="true" />
@@ -381,117 +376,18 @@ export function Hero() {
             </div>
           </div>
 
-          <div className="hero-stage" id="hero-stage" ref={stage}>
+          <div className="hero-stage" id="hero-stage">
             <a className="fchip c1" href="#modes" data-speed="-0.14">
-              <i className="fa-solid fa-circle-check" /> Claim verified <code>tds.ts:L9-17</code>
+              <Glyph verdict="pass" /> Claim verified <code>tds.ts:L9-17</code>
             </a>
             <a className="fchip c2 bad" href="/docs/concepts#edit-hook" data-speed="-0.3">
-              <i className="fa-solid fa-hand" /> Edit held at the gate &middot;{' '}
+              <Glyph verdict="fail" /> Edit held at the gate &middot;{' '}
               <code>REQ_AWAITING_APPROVAL</code>
             </a>
             <a className="fchip c3" href="/docs/concepts#approvals" data-speed="-0.2">
-              <i className="fa-solid fa-fingerprint" /> Approved &middot; sha256{' '}
-              <code>9f3a1c7e</code>
+              <Glyph verdict="pass" /> Approved &middot; sha256 <code>9f3a1c7e</code>
             </a>
-            <div className="win hs-win">
-              <div className="win-bar">
-                <i className="dot" />
-                <i className="dot" />
-                <i className="dot" />
-              </div>
-              <div className="win-body">
-                <aside className="side">
-                  <div className="brand">
-                    <LogoMark size={20} />
-                    {BRAND}
-                  </div>
-                  <a className="on" href="/sign-up">
-                    Overview
-                  </a>
-                  <a href="/sign-up">Specs</a>
-                  <a href="/sign-up">New spec</a>
-                  <small>Evidence</small>
-                  <a href="/docs/grounding-compliance#grounding-verifier">Grounding</a>
-                  <a href="/product/compliance">Compliance pack</a>
-                  <small>Help</small>
-                  <a href="/docs">Documentation</a>
-                </aside>
-                <div className="pane">
-                  <div className="row">
-                    <p style={{ margin: 0, fontWeight: 700 }}>Welcome back, Asha</p>
-                    <span className="sp" />
-                    <a className="tag acc" href="/sign-up">
-                      2 waiting on you
-                    </a>
-                  </div>
-                  <div className="hs-kpis">
-                    <a href="/docs/quickstart">
-                      <small>Specs</small>
-                      <b data-count="3">3</b>
-                    </a>
-                    <a href="/docs/grounding-compliance#grounding-verifier">
-                      <small>Claims verified</small>
-                      <b data-count="92" data-suffix="%">
-                        92%
-                      </b>
-                    </a>
-                    <a href="/product/compliance">
-                      <small>Rules traced</small>
-                      <b data-count="5" data-suffix=" of 5">
-                        5 of 5
-                      </b>
-                    </a>
-                    <a href="/docs/development#measured-not-estimated">
-                      <small>Spend</small>
-                      <b>$0.0186</b>
-                    </a>
-                  </div>
-                  <table className="tbl-m">
-                    <tbody>
-                      <tr>
-                        <th>Spec</th>
-                        <th>Mode</th>
-                        <th>Status</th>
-                      </tr>
-                      <tr data-href="/sign-up">
-                        <td>
-                          <b>TDS on vendor payments</b>
-                          <br />
-                          <code>SPEC-A41F</code>
-                        </td>
-                        <td>Brownfield</td>
-                        <td>
-                          <span className="tag warn">Requirements: approve?</span>
-                        </td>
-                      </tr>
-                      <tr data-href="/sign-up">
-                        <td>
-                          <b>GST e-invoice IRN capture</b>
-                          <br />
-                          <code>SPEC-7C20</code>
-                        </td>
-                        <td>Brownfield</td>
-                        <td>
-                          <span className="tag ok">Ready to implement</span>
-                        </td>
-                      </tr>
-                      <tr data-href="/sign-up">
-                        <td>
-                          <b>Monthly ledger export</b>
-                          <br />
-                          <code>SPEC-19BD</code>
-                        </td>
-                        <td>Greenfield</td>
-                        <td>
-                          <span className="tag acc">Drafting design</span>
-                        </td>
-                      </tr>
-                    </tbody>
-                  </table>
-                </div>
-              </div>
-            </div>
-            <AgentCursor stage={stage} />
+            <GateRecord />
           </div>
 
           <p className="trust">Borrows the best of</p>
