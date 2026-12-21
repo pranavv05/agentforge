@@ -40,8 +40,21 @@ if (target === undefined) {
 
 const repo = resolve(target);
 
+/**
+ * A wrong path or a folder that is not a git repository is a typing mistake, not a crash:
+ * print the one line that says what to fix, not a Node stack trace.
+ */
+function attempt<T>(step: () => T): T {
+  try {
+    return step();
+  } catch (error) {
+    console.error(`connect: ${error instanceof Error ? error.message : String(error)}`);
+    process.exit(1);
+  }
+}
+
 if (args.includes('--remove')) {
-  const result = disconnectRepository(repo);
+  const result = attempt(() => disconnectRepository(repo));
   console.log(`Disconnected ${result.repo}`);
   for (const file of result.written) console.log(`  removed AgentForge from ${file}`);
   for (const note of result.notes) console.log(`  ${note}`);
@@ -62,14 +75,16 @@ db.$client.close();
 
 const testCommand = flag('--test');
 const testFileCommand = flag('--test-files');
-const result = connectRepository({
-  repo,
-  dbPath,
-  ...(specId === undefined ? {} : { specId }),
-  ...(testCommand === undefined ? {} : { testCommand }),
-  ...(testFileCommand === undefined ? {} : { testFileCommand }),
-  ...(args.includes('--strict') ? { scopeMode: 'strict' as const } : {}),
-});
+const result = attempt(() =>
+  connectRepository({
+    repo,
+    dbPath,
+    ...(specId === undefined ? {} : { specId }),
+    ...(testCommand === undefined ? {} : { testCommand }),
+    ...(testFileCommand === undefined ? {} : { testFileCommand }),
+    ...(args.includes('--strict') ? { scopeMode: 'strict' as const } : {}),
+  }),
+);
 
 console.log(`Connected ${result.repo} to AgentForge (database ${dbPath})`);
 for (const file of result.written) console.log(`  wrote ${file}`);
