@@ -23,3 +23,5 @@ packages/llm/cassettes/
 landing page/
 # Static assets served as-is to the browser.
 apps/web/public/
+# The landing-page track's separate Hono/Cloudflare app (PR #1), on its own toolchain.
+UI/

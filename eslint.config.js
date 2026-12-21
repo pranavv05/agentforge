@@ -13,6 +13,9 @@ export default tseslint.config(
       '**/*.wasm',
       // Static assets served as-is to the browser, not source we compile.
       'apps/web/public/**',
+      // The landing-page track's separate Hono/Cloudflare app (merged from main in PR #1).
+      // It has its own toolchain and is not built or linted with ours.
+      'UI/**',
       // The frontend track's own checkout, kept for reference after its UI was
       // ported into apps/web. Not our source tree and not on our toolchain.
       'landing page/**',
