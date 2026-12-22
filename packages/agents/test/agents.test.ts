@@ -189,6 +189,40 @@ describe('Requirement Agent: proposing', () => {
     expect(system.indexOf(request!)).toBeGreaterThan(breakpointIndex);
   });
 
+  it("redrafts from the reviewer's comment after changes are requested", async () => {
+    const specId = specInDrafting();
+    stub.reply({ output: REQUIREMENTS_OUTPUT });
+    await draftRequirements(db, { specId, idempotencyKey: 'first' });
+
+    // A first draft carries no feedback block at all, so its prompt is unchanged.
+    const first = (stub.calls[0]?.system ?? []).map((b) => b.text).join('\n');
+    expect(first).not.toContain('Reviewer feedback');
+
+    const head = getHeadArtifact(db, specId, 'requirements');
+    decideArtifact(db, {
+      specId,
+      kind: 'requirements',
+      contentHash: head?.contentHash ?? '',
+      decision: 'request_changes',
+      comment: 'Cover credit notes as well as invoices.',
+      actor: HUMAN,
+      expectedVersion: current(specId).version,
+    });
+    expect(current(specId).status).toBe('REQ_DRAFTING');
+
+    stub.reply({ output: REQUIREMENTS_OUTPUT });
+    await draftRequirements(db, { specId, idempotencyKey: 'second' });
+
+    const system = stub.calls[1]?.system ?? [];
+    const feedback = system.find((b) => b.text.includes('Reviewer feedback'));
+    expect(feedback?.text).toContain('Cover credit notes as well as invoices.');
+    expect(feedback?.text).toContain('Changes requested (most recent)');
+    // Volatile: it sits after the cache breakpoint, so the cached prefix still holds.
+    expect(feedback?.cache_control).toBeUndefined();
+    const breakpoint = system.findIndex((b) => b.cache_control !== undefined);
+    expect(system.indexOf(feedback!)).toBeGreaterThan(breakpoint);
+  });
+
   it('fences the feature request so it cannot read as an instruction', async () => {
     const spec = createSpec(db, {
       title: 'Injection attempt',

@@ -200,8 +200,15 @@ export function ThreadFooter({
 
   // Following a run is for as long as one is going: the one this tab started, or one the
   // spec is already in the middle of — which is what a reload or a second tab lands on.
-  const streaming = pending || isWorkingState(status);
-  const { view, connection } = useRunStream(specId, streaming);
+  // The stream is still opened in a drafting state, so a redraft started from another
+  // tab shows up here the moment it sends anything.
+  const following = pending || isWorkingState(status);
+  const { view, connection } = useRunStream(specId, following);
+  // A send-back leaves the spec in a drafting state with nothing running; that is the
+  // person's next move, not a run to follow, until the stream says otherwise.
+  const idleAfterSendBack =
+    activity.awaitingRedraft && isWorkingState(status) && !pending && view.lastActivityAt === null;
+  const streaming = following && !idleAfterSendBack;
   const now = useNow(streaming);
 
   // The browser's clock is not the server's. Timestamps from the server are shifted by the
@@ -275,6 +282,13 @@ export function ThreadFooter({
             router.refresh();
           }}
         />
+      )}
+
+      {idleAfterSendBack && (
+        <p className="tfoot__note">
+          Sent back for changes. The agent has not started yet: it redrafts when you press the
+          button, and it reads the comments you left.
+        </p>
       )}
 
       {action === null && !streaming && (

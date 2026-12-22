@@ -21,6 +21,7 @@ import {
   type ArtifactRow,
   type ClarificationView,
   type SpecRow,
+  listApprovals,
 } from '@agentforge/orchestrator';
 import { checkAllCitations, describeViolations } from './citations.ts';
 import { renderRequirements } from './render/index.ts';
@@ -32,6 +33,7 @@ import {
   requestSection,
   roundBudgetSection,
   skillSection,
+  reviewerFeedbackSection,
 } from './sections.ts';
 
 /**
@@ -145,6 +147,7 @@ export async function draftRequirements(
       evidenceSection(evidence),
       requestSection(spec),
       clarificationSection(clarifications),
+      reviewerFeedbackSection('requirements', listApprovals(db, spec.id)),
       roundBudgetSection(used, MAX_CLARIFICATION_ROUNDS),
     ],
     userMessage:

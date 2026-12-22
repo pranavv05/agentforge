@@ -29,6 +29,7 @@ import {
   type Actor,
   type ArtifactRow,
   type SpecRow,
+  listApprovals,
 } from '@agentforge/orchestrator';
 import { checkAllCitations, describeViolations } from './citations.ts';
 import { renderTasks } from './render/index.ts';
@@ -37,6 +38,7 @@ import {
   evidenceSection,
   requestSection,
   skillSection,
+  reviewerFeedbackSection,
 } from './sections.ts';
 
 /**
@@ -180,6 +182,7 @@ export async function generateTasks(
       approvedArtifactSection('requirements', requirementsArtifact.contentMd),
       approvedArtifactSection('design', designArtifact.contentMd),
       requestSection(spec),
+      reviewerFeedbackSection('tasks', listApprovals(db, spec.id)),
     ],
     userMessage:
       'Break the approved design into implementation tasks. Every task must trace to at ' +

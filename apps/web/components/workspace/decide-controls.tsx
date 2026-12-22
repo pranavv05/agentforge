@@ -45,14 +45,14 @@ const DECISIONS: readonly {
     value: 'request_changes',
     label: 'Request changes',
     action: 'Request changes',
-    hint: 'Returns the spec to drafting so the agent can revise it.',
+    hint: 'Returns the spec to drafting. The agent redrafts from your comment, so say what needs to change.',
     tone: 'warn',
   },
   {
     value: 'reject',
     label: 'Reject',
     action: 'Reject this version',
-    hint: 'Returns the spec to drafting and records it.',
+    hint: 'Returns the spec to drafting and records the rejection. Say why in the comment.',
     tone: 'fail',
   },
 ];
@@ -78,8 +78,13 @@ export function DecideControls({
   const [pending, setPending] = useState(false);
 
   const selected = DECISIONS.find((item) => item.value === decision);
+  // Sending a document back needs a reason: the agent redrafts from it, and the API refuses
+  // a send-back without one. The hint above the box says so, so the button is never
+  // disabled without a visible reason.
+  const needsComment = decision !== 'approve' && comment.trim().length === 0;
 
   async function submit(): Promise<void> {
+    if (needsComment) return;
     setError(null);
     setPending(true);
 
@@ -157,7 +162,7 @@ export function DecideControls({
       <button
         className={`decide__go${decision === 'approve' ? '' : ' decide__go--quiet'}`}
         type="button"
-        disabled={pending}
+        disabled={pending || needsComment}
         aria-describedby={hashNoteId}
         onClick={() => {
           void submit();

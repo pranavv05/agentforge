@@ -28,6 +28,7 @@ import {
   type Actor,
   type ArtifactRow,
   type SpecRow,
+  listApprovals,
 } from '@agentforge/orchestrator';
 import { checkAllCitations, describeViolations } from './citations.ts';
 import { renderDesign } from './render/index.ts';
@@ -38,6 +39,7 @@ import {
   evidenceSection,
   requestSection,
   skillSection,
+  reviewerFeedbackSection,
 } from './sections.ts';
 
 /**
@@ -152,6 +154,7 @@ export async function draftDesign(db: Db, input: DraftDesignInput): Promise<Draf
       evidenceSection(evidence),
       approvedArtifactSection('requirements', requirementsArtifact.contentMd),
       requestSection(spec),
+      reviewerFeedbackSection('design', listApprovals(db, spec.id)),
     ],
     userMessage:
       'Produce the design for the approved requirements above. Every claim about code ' +

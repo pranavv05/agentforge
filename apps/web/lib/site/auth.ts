@@ -1,4 +1,5 @@
 import { head, logo, BRAND } from './layout';
+import { MIN_PASSWORD_LENGTH } from '@/lib/password';
 
 export function authPage(mode: 'login' | 'signup' | 'notfound') {
   if (mode === 'notfound') {
@@ -18,7 +19,7 @@ export function authPage(mode: 'login' | 'signup' | 'notfound') {
       ${su ? `<div class="fld"><label for="name">Full name</label><input class="in" id="name" name="name" autocomplete="name" required maxlength="80" placeholder="Asha Verma"></div>` : ''}
       <div class="fld"><label for="email">Work email</label><input class="in" id="email" name="email" type="email" autocomplete="email" required placeholder="you@company.com"></div>
       <div class="fld"><label for="password">Password</label>
-        <div class="pw"><input class="in" id="password" name="password" type="password" autocomplete="${su ? 'new-password' : 'current-password'}" required minlength="8" placeholder="${su ? 'At least 8 characters' : 'Your password'}"><button type="button" id="tg" aria-label="Show password">Show</button></div>
+        <div class="pw"><input class="in" id="password" name="password" type="password" autocomplete="${su ? 'new-password' : 'current-password'}" required${su ? ` minlength="${String(MIN_PASSWORD_LENGTH)}"` : ''} placeholder="${su ? `At least ${String(MIN_PASSWORD_LENGTH)} characters` : 'Your password'}"><button type="button" id="tg" aria-label="Show password">Show</button></div>
         ${su ? '<div class="strength" aria-hidden="true"><i id="str"></i></div>' : ''}
       </div>
       <button class="btn dark" id="go" type="submit" style="width:100%;justify-content:center;padding:13px">${su ? 'Create account' : 'Sign in'} <i class="fa-solid fa-arrow-right"></i></button>
@@ -56,7 +57,8 @@ export function authPage(mode: 'login' | 'signup' | 'notfound') {
     var email=f.email.value.trim(),pass=pw.value;
     if(su&&f.name.value.trim().length<2)return show('Please enter your name.');
     if(!/^\\S+@\\S+\\.\\S+$/.test(email))return show('Please enter a valid email address.');
-    if(pass.length<8)return show('Password must be at least 8 characters.');
+    if(su&&pass.length<${String(MIN_PASSWORD_LENGTH)})return show('Password must be at least ${String(MIN_PASSWORD_LENGTH)} characters.');
+    if(!pass)return show('Please enter your password.');
     go.disabled=true;var old=go.innerHTML;go.innerHTML='<i class="fa-solid fa-spinner fa-spin"></i> Please wait\u2026';
     // Better Auth's own REST surface, served by /api/auth/[...all]. Same endpoints the
     // React client calls, so there is one sign-in path and not two.
