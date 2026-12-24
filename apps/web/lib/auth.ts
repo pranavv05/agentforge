@@ -3,6 +3,8 @@ import { nextCookies } from 'better-auth/next-js';
 import { getDb } from '@agentforge/db';
 import { MIN_PASSWORD_LENGTH } from './password';
 import { loopbackOrigins } from './origins';
+import { APIError } from 'better-auth/api';
+import { signUpDecision } from './signup-policy';
 
 /**
  * Authentication.
@@ -98,6 +100,28 @@ function createAuth() {
           required: false,
           defaultValue: 'reviewer',
           input: true,
+        },
+      },
+    },
+
+    databaseHooks: {
+      user: {
+        create: {
+          // Every account can approve, so who may sign up is a governance rule, not a
+          // convenience: see lib/signup-policy.ts.
+          before: (user) => {
+            const row = getDb().$client.prepare('SELECT count(*) AS n FROM user').get() as
+              { n: number } | undefined;
+            const decision = signUpDecision({
+              email: user.email,
+              existingUsers: row?.n ?? 0,
+              env: process.env,
+            });
+            if (!decision.allowed) {
+              return Promise.reject(new APIError('FORBIDDEN', { message: decision.message }));
+            }
+            return Promise.resolve({ data: user });
+          },
         },
       },
     },

@@ -147,3 +147,10 @@ export type { Actor, ArtifactRow, SpecRow, Tx } from './types.ts';
 export { getSpecGate } from './gate-view.ts';
 
 export { awaitsHuman, getOverview, refusedBy } from './overview.ts';
+
+export {
+  allowedRepoRoots,
+  assertRepoPathAllowed,
+  checkoutParent,
+  containingRoot,
+} from './repo-roots.ts';

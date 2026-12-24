@@ -11,6 +11,7 @@ import { and, count, desc, eq } from 'drizzle-orm';
 import { isAbsolute, resolve } from 'node:path';
 import { statSync } from 'node:fs';
 import { newId } from './ids.ts';
+import { assertRepoPathAllowed } from './repo-roots.ts';
 import { newCorrelationId, runLogger } from './logger.ts';
 import { appendAudit } from './transition.ts';
 import type { Actor, SpecRow } from './types.ts';
@@ -58,7 +59,7 @@ function normaliseRepoPath(repoPath: string): string {
     });
   }
 
-  return resolved;
+  return assertRepoPathAllowed(resolved);
 }
 
 export function createSpec(db: Db, input: CreateSpecInput): SpecRow {
