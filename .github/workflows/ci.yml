@@ -108,3 +108,66 @@ jobs:
           path: coverage/
           retention-days: 7
           if-no-files-found: warn
+
+  # The spec check as other repositories run it: this repository used as a GitHub Action,
+  # against a governed repository built for the purpose. One PR in scope must pass, and
+  # the same PR plus an edit to a file no task cites must fail.
+  spec-check-action:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      LOG_LEVEL: silent
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: actions/setup-node@v5
+        with:
+          node-version: '24'
+          cache: npm
+
+      - name: Install
+        run: npm ci
+
+      - name: Build a governed repository
+        id: fixture
+        run: npx tsx scripts/spec-check-fixture.ts "$RUNNER_TEMP/governed" >> "$GITHUB_OUTPUT"
+
+      - name: Spec check passes a PR that stays in scope
+        uses: ./
+        with:
+          repo: ${{ runner.temp }}/governed/work
+          base: main
+          test-command: node
+          proof: 'true'
+          trusted-key: ${{ steps.fixture.outputs.key_id }}
+
+      - name: Switch to a PR that also edits a file no task cites
+        run: git -C "$RUNNER_TEMP/governed/work" checkout -q drift
+
+      - name: Spec check on the drifting PR
+        id: drift
+        continue-on-error: true
+        uses: ./
+        with:
+          repo: ${{ runner.temp }}/governed/work
+          base: main
+          trusted-key: ${{ steps.fixture.outputs.key_id }}
+
+      - name: The drifting PR was refused
+        env:
+          OUTCOME: ${{ steps.drift.outcome }}
+        run: test "$OUTCOME" = failure
+
+      - name: A key the repository does not trust is refused
+        id: wrongkey
+        continue-on-error: true
+        uses: ./
+        with:
+          repo: ${{ runner.temp }}/governed/work
+          base: main
+          trusted-key: '0000000000000000'
+
+      - name: The untrusted key was refused
+        env:
+          OUTCOME: ${{ steps.wrongkey.outcome }}
+        run: test "$OUTCOME" = failure

@@ -388,13 +388,32 @@ async function main(): Promise<void> {
     'npm run spec:check fails the PR by default: it edits a file no approved task cites',
     `${strict.stdout}${strict.stderr}`,
   );
-  const passing = specCheck('--proof', '--scope', 'warn');
+  const relocked = spawnSync(
+    'npx',
+    [
+      'tsx',
+      join(ROOT, 'scripts', 'spec-lock.ts'),
+      specId,
+      '--repo',
+      repo,
+      '--as',
+      'e2e@example.com',
+      '--allow',
+      'src/**',
+    ],
+    { cwd: ROOT, encoding: 'utf8', env: lockEnv },
+  );
+  const keyId = /trusted-key input to ([0-9a-f]{16})/.exec(relocked.stdout)?.[1] ?? '';
+  commit('lock again, allowing src/**');
+  const passing = specCheck('--proof', '--trusted-key', keyId);
   ok(
-    passing.status === 0 &&
+    relocked.status === 0 &&
+      passing.status === 0 &&
       passing.stdout.includes('AgentForge spec check: passed') &&
-      passing.stdout.includes('failed at the merge base, pass at the head'),
-    'with scope as a warning it passes: lock verified, every criterion tested, fail-before proof held',
-    `${passing.stdout}${passing.stderr}`,
+      passing.stdout.includes('failed at the merge base, pass at the head') &&
+      passing.stdout.includes('the key this repository pins'),
+    'locked again with --allow src/**, it passes in strict mode: pinned key, every criterion tested, fail-before proof held',
+    `${relocked.stdout}${passing.stdout}${passing.stderr}`,
   );
   rmSync(join(repo, 'test/smoke.test.js'));
   commit('drop the smoke test after locking');

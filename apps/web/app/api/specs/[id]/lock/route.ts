@@ -15,12 +15,18 @@ export async function GET(
   { params }: { params: Promise<{ id: string }> },
 ): Promise<Response> {
   const { id } = await params;
-  const part = new URL(request.url).searchParams.get('part');
+  const query = new URL(request.url).searchParams;
+  const part = query.get('part');
+  // `?allow=src/**,package.json`: paths a PR may change beyond the files the tasks cite.
+  const allow = (query.get('allow') ?? '')
+    .split(',')
+    .map((g) => g.trim())
+    .filter((g) => g.length > 0);
   const response = await handle(request, ({ actor }) => {
     const signer = loadOrCreateSigner();
     return part === 'key'
       ? { public_key: signer.publicKeyPem }
-      : buildSpecLock(getDb(), id, { signer, actor: actor.id });
+      : buildSpecLock(getDb(), id, { signer, actor: actor.id, allow });
   });
   if (!response.ok) return response;
 

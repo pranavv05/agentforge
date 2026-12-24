@@ -60,6 +60,12 @@ export const SpecLockBodySchema = z.strictObject({
   }),
   approvals: z.array(SpecLockApprovalSchema).length(3),
   tests: z.array(SpecLockTestSchema),
+  /**
+   * Extra paths the PR may change beyond the files the tasks cite, as globs (`src/**`,
+   * `package.json`). Set at export, inside the signature. A greenfield spec's tasks cite
+   * nothing, so without this strict scope would allow new files only.
+   */
+  scope: z.strictObject({ allow: z.array(z.string().min(1).max(200)).max(50) }),
   /** First 16 hex characters of SHA-256 over the public key's DER bytes. */
   key_id: z.string().regex(/^[0-9a-f]{16}$/),
 });
@@ -83,7 +89,8 @@ export interface SpecCheckItem {
     | 'scope'
     | 'tests-mapped'
     | 'tests-pass'
-    | 'secrets';
+    | 'secrets'
+    | 'workflow';
   readonly title: string;
   readonly status: 'pass' | 'fail' | 'warn' | 'skip';
   readonly detail: string;

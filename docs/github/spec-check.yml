@@ -1,5 +1,11 @@
 # Copy to .github/workflows/spec-check.yml in the repository an AgentForge spec governs.
 # Commit the lock first: `npm run spec:lock -- <spec id> --repo <this repository>`.
+#
+# Harden it, because a PR runs its own copy of this file:
+# 1. Settings > Variables: add AGENTFORGE_KEY_ID with the key id spec:lock printed.
+# 2. Branch protection: make "spec-check" a required status check.
+# 3. CODEOWNERS: `/.agentforge/ @you` and `/.github/workflows/ @you`, with code owner
+#    review required, so the lock, the key and this workflow change only with your review.
 name: Spec check
 
 on: pull_request
@@ -26,3 +32,4 @@ jobs:
         with:
           test-command: npm test
           proof: true
+          trusted-key: ${{ vars.AGENTFORGE_KEY_ID }}

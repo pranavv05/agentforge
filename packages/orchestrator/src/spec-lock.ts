@@ -16,6 +16,7 @@ import { dirname, join } from 'node:path';
 import type { z } from 'zod';
 import { latestApproval } from './approvals.ts';
 import { getHeadArtifact } from './artifacts.ts';
+import { assertSafeGlob } from './globs.ts';
 import { type LockSigner, signLockBody } from './spec-lock-sign.ts';
 import { requireSpecById } from './specs.ts';
 import { listTestRuns } from './test-runs.ts';
@@ -97,6 +98,8 @@ function gateTests(db: Db, specId: string): SpecLockTest[] {
 
 export interface BuildSpecLockInput {
   readonly signer: LockSigner;
+  /** Globs the PR may change beyond the files the tasks cite. */
+  readonly allow?: readonly string[];
   /** Who asked for the export; recorded in the lock. */
   readonly actor: string;
   readonly now?: () => Date;
@@ -124,6 +127,7 @@ export function buildSpecLock(db: Db, specId: string, input: BuildSpecLockInput)
     },
     approvals: [requirements.approval, design.approval, tasks.approval],
     tests: gateTests(db, specId),
+    scope: { allow: [...new Set((input.allow ?? []).map(assertSafeGlob))] },
     key_id: input.signer.keyId,
   };
   return signLockBody(body, input.signer);

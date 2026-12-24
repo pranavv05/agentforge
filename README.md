@@ -231,7 +231,7 @@ The check fails the pull request when:
 | Check                      | Fails when                                                                                       |
 | -------------------------- | ------------------------------------------------------------------------------------------------ |
 | Linked to an approved spec | no lock is committed, or several are and no commit carries `AgentForge-Spec: <id>`               |
-| Signing key                | the PR replaces `.agentforge/signing-key.pub`, so it could sign its own lock                     |
+| Signing key                | the PR replaces `.agentforge/signing-key.pub`, or the key is not the pinned `trusted-key`        |
 | Lock signature             | the lock was edited after export, or signed by another key                                       |
 | Approvals                  | a document's content does not hash to the hash its approval bound to                             |
 | Scope                      | an existing file no task cites is changed (`--scope warn` reports instead), or a test is deleted |
@@ -242,10 +242,21 @@ The check fails the pull request when:
 It needs only git and the committed lock: no AgentForge server, no database and no secret.
 The verdict goes to the job summary as a table.
 
-Limits, stated plainly: the first lock in a repository trusts its key on first use (the
-check warns), so protect `.agentforge/` with CODEOWNERS. Scope is judged against the files
-the approved tasks cite, so a greenfield spec, whose tasks cite nothing, passes only new
-files in strict mode.
+**Hardening.** A pull request runs its own copy of the workflow, so three settings close
+what the check cannot close alone: pin the key id `spec:lock` prints as a repository
+variable passed to `trusted-key` (without a pin, the first committed key is trusted on first
+use, with a warning); make the check a required status; and put `.agentforge/` and
+`.github/workflows/` under CODEOWNERS. The check also warns when a PR edits the workflow that
+runs it.
+
+**Greenfield specs.** Scope is judged against the files the approved tasks cite, and a
+greenfield spec's tasks cite none, so lock it with the paths its PRs may also change:
+`npm run spec:lock -- <id> --allow 'src/**,package.json'`. The globs are inside the
+signature, and a deleted test is refused even under an allowed path.
+
+**Tested on GitHub.** CI's `spec-check-action` job uses this repository as the action against
+a governed repository it builds, and asserts that an in-scope PR passes, a drifting PR fails
+and an untrusted key fails.
 
 ---
 
@@ -423,7 +434,7 @@ npm run format
 # No API key, $0
 npm run sdd:scan -- <repo> [focus...]         # stage-0 scan and verifier demo
 npm run eval -- <repo>... [--commits 15]      # deterministic retrieval ablation
-npm run spec:lock -- <spec id> [--repo dir]   # write the signed lock into the repo
+npm run spec:lock -- <spec id> [--allow globs] # write the signed lock into the repo
 npm run spec:check -- --base origin/main      # check a PR against its lock (CI)
 
 # Live, billable

@@ -22,6 +22,7 @@ import {
   writeSpecLockFiles,
   type LockSigner,
 } from '../src/index.ts';
+import { globToRegExp } from '../src/globs.ts';
 import {
   AGENT,
   STUB_COMMIT,
@@ -91,8 +92,8 @@ function approvedSpec(withTest = true): string {
   return spec.id;
 }
 
-const lockFor = (specId: string) =>
-  buildSpecLock(ctx.db, specId, { signer, actor: 'reviewer@example.com' });
+const lockFor = (specId: string, allow: readonly string[] = []) =>
+  buildSpecLock(ctx.db, specId, { signer, actor: 'reviewer@example.com', allow });
 
 /** Base: one source file and one old test. PR branch: the feature, its test, the lock. */
 function prWithFeature(specId: string): void {
@@ -307,5 +308,78 @@ describe('checking a pull request', () => {
     write('src/new2.mjs', 'export {};\n');
     commitAll(`more work\n\nAgentForge-Spec: ${second}`);
     expect(check().checks[0]).toMatchObject({ status: 'pass', detail: new RegExp(second) });
+  });
+
+  it('accepts edits to paths the lock allows, so a greenfield spec is not add-only', () => {
+    const specId = approvedSpec();
+    git('checkout', '-q', '-b', 'feature');
+    write('src/gst.mjs', 'export const valid = (inv) => Boolean(inv.gstin);\n');
+    write('src/existing.mjs', 'export const old = 2;\n');
+    writeSpecLockFiles(repo, lockFor(specId, ['src/**']), signer);
+    commitAll('feature that also edits an allowed file');
+    const scope = check().checks.find((c) => c.id === 'scope');
+    expect(scope?.status).toBe('pass');
+  });
+
+  it('still refuses a deleted test inside an allowed path', () => {
+    const specId = approvedSpec();
+    git('checkout', '-q', '-b', 'feature');
+    git('rm', '-q', 'test/old.test.mjs');
+    writeSpecLockFiles(repo, lockFor(specId, ['test/**']), signer);
+    commitAll('drop a test under an allowed glob');
+    expect(status(check(), 'scope')).toBe('fail');
+  });
+
+  it('passes a pinned key and refuses any other', () => {
+    prWithFeature(approvedSpec());
+    expect(check({ trustedKeyId: signer.keyId }).checks.find((c) => c.id === 'key')).toMatchObject({
+      status: 'pass',
+    });
+    const wrong = check({ trustedKeyId: '0'.repeat(16) });
+    expect(status(wrong, 'key')).toBe('fail');
+    expect(status(wrong, 'signature')).toBe('skip');
+    expect(wrong.passed).toBe(false);
+  });
+
+  it('accepts a key rotation only when the new key is the pinned one', () => {
+    const specId = approvedSpec();
+    writeSpecLockFiles(repo, lockFor(specId), signer);
+    commitAll('adopt');
+    git('checkout', '-q', '-b', 'rotate');
+    const next = loadOrCreateSigner(join(keyDir, 'next.key'));
+    writeSpecLockFiles(repo, buildSpecLock(ctx.db, specId, { signer: next, actor: 'x' }), next);
+    commitAll('rotate the key');
+    expect(status(check(), 'key')).toBe('fail');
+    expect(status(check({ trustedKeyId: next.keyId }), 'key')).toBe('pass');
+  });
+
+  it('warns when the PR edits the workflow that runs the check', () => {
+    prWithFeature(approvedSpec());
+    write(
+      '.github/workflows/spec-check.yml',
+      'jobs:\n  x:\n    steps:\n      - run: echo skip spec:check\n',
+    );
+    commitAll('touch the workflow');
+    expect(check().checks.find((c) => c.id === 'workflow')).toMatchObject({
+      status: 'warn',
+      items: ['.github/workflows/spec-check.yml'],
+    });
+  });
+});
+
+describe('allowed scope paths', () => {
+  it('refuses globs that escape the repository, reach .agentforge or allow everything', () => {
+    const specId = approvedSpec();
+    for (const bad of ['../x', '/etc/**', '.agentforge/**', '**', 'a\\b']) {
+      expect(() => lockFor(specId, [bad])).toThrow(/not an allowed scope path/);
+    }
+  });
+
+  it('matches directories with ** and single segments with *', () => {
+    expect(globToRegExp('src/**').test('src/a/b.ts')).toBe(true);
+    expect(globToRegExp('src/*.ts').test('src/a/b.ts')).toBe(false);
+    expect(globToRegExp('**/package.json').test('package.json')).toBe(true);
+    expect(globToRegExp('**/package.json').test('apps/web/package.json')).toBe(true);
+    expect(globToRegExp('a.b').test('axb')).toBe(false);
   });
 });

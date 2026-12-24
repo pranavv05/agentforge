@@ -3,7 +3,7 @@
  *
  *   npm run spec:check -- --base origin/main [--repo .] [--head HEAD] [--spec <id>]
  *     [--test-command "npx vitest run"] [--proof] [--scope warn] [--allow-partial]
- *     [--json report.json]
+ *     [--trusted-key <key id>] [--json report.json]
  *
  * Needs only git and the lock committed under `.agentforge/`: no AgentForge server, no
  * database, no secret. Prints the verdict as Markdown, appends it to the GitHub job
@@ -38,6 +38,7 @@ const specId = flag('spec');
 const scope = flag('scope');
 const testCommand = flag('test-command');
 const jsonOut = flag('json');
+const trustedKey = flag('trusted-key') ?? process.env['SDD_TRUSTED_KEY_ID'];
 
 if (base === undefined || base.trim() === '') {
   console.error('usage: npm run spec:check -- --base <branch> [--repo .] [--test-command "..."]');
@@ -61,6 +62,7 @@ try {
         ? null
         : defaultFileCommand(testCommand),
     proof,
+    trustedKeyId: trustedKey ?? null,
   });
   const markdown = renderSpecCheck(report);
   console.log(markdown);

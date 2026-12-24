@@ -6,7 +6,9 @@ import {
   type SpecLock,
   specLockFile,
 } from '@agentforge/contract';
-import { verifySpecLock } from './spec-lock-sign.ts';
+import { createPublicKey } from 'node:crypto';
+import { matchesAny } from './globs.ts';
+import { keyIdOf, verifySpecLock } from './spec-lock-sign.ts';
 import {
   DEFAULT_TEST_TIMEOUT_MS,
   type TestRef,
@@ -49,6 +51,12 @@ export interface SpecCheckOptions {
   readonly allowPartial?: boolean;
   /** The command that runs some test files, with `{files}`. Unset skips running tests. */
   readonly fileCommand?: string | null;
+  /**
+   * The key id the repository trusts, pinned outside the PR (a repository variable).
+   * Set, it replaces trust-on-first-use: the committed key must be this one, and a
+   * rotation to it is accepted.
+   */
+  readonly trustedKeyId?: string | null;
   /** Also require the named tests to fail at the merge base. */
   readonly proof?: boolean;
   readonly timeoutMs?: number;
@@ -187,6 +195,34 @@ export function checkPullRequest(options: SpecCheckOptions): SpecCheckReport {
         };
   };
 
+  // A PR that edits the workflow running this check can switch it off from inside, since
+  // pull_request runs the PR's own copy. Not a failure (workflows change legitimately), but
+  // never silent.
+  const workflowItem = (): SpecCheckItem => {
+    const edited = changed.filter((p) => {
+      if (!/^\.github\/workflows\/[^/]+\.ya?ml$/.test(p)) return false;
+      const before = showAt(repoDir, base, p) ?? '';
+      const after = showAt(repoDir, head, p) ?? '';
+      return /agentforge|spec[:-]check/i.test(`${before}\n${after}`);
+    });
+    return edited.length === 0
+      ? {
+          id: 'workflow',
+          title: 'Check workflow untouched',
+          status: 'pass',
+          detail: 'no workflow that runs the spec check is edited',
+        }
+      : {
+          id: 'workflow',
+          title: 'Check workflow untouched',
+          status: 'warn',
+          detail:
+            'this PR edits the workflow that runs the spec check, which could switch it off. ' +
+            'Review it, and make the check a required status',
+          items: edited,
+        };
+  };
+
   // 1. Which spec.
   const link = linkSpec(options, repoDir, base, head, changed);
   if ('error' in link) {
@@ -197,7 +233,7 @@ export function checkPullRequest(options: SpecCheckOptions): SpecCheckReport {
       detail: link.error,
     });
     skipRest('not checked: no spec is linked');
-    checks.push(secretItem());
+    checks.push(workflowItem(), secretItem());
     return finish(null);
   }
   const lockPath = specLockFile(link.specId);
@@ -210,7 +246,7 @@ export function checkPullRequest(options: SpecCheckOptions): SpecCheckReport {
       detail: `spec ${link.specId} (${link.how}) has no lock at ${lockPath}`,
     });
     skipRest('not checked: the spec has no lock');
-    checks.push(secretItem());
+    checks.push(workflowItem(), secretItem());
     return finish(null);
   }
   checks.push({
@@ -231,39 +267,63 @@ export function checkPullRequest(options: SpecCheckOptions): SpecCheckReport {
       detail: `${SPEC_LOCK_KEY_FILE} is not committed`,
     });
     skipRest('not checked: no public key to verify the lock with');
-    checks.push(secretItem());
+    checks.push(workflowItem(), secretItem());
     return finish(null);
   }
-  if (keyAtBase !== null && keyAtBase !== key) {
+  let committedKeyId: string | null = null;
+  try {
+    committedKeyId = keyIdOf(createPublicKey(key));
+  } catch {
+    committedKeyId = null;
+  }
+  const pinned = (options.trustedKeyId ?? '').trim().toLowerCase();
+  if (pinned !== '') {
+    if (committedKeyId !== pinned) {
+      checks.push({
+        id: 'key',
+        title: 'Signing key',
+        status: 'fail',
+        detail: `the committed key is ${committedKeyId ?? 'unreadable'}, but this repository trusts ${pinned}`,
+      });
+      skipRest('not checked: the key is not the one this repository trusts');
+      checks.push(workflowItem(), secretItem());
+      return finish(null);
+    }
+    checks.push({
+      id: 'key',
+      title: 'Signing key',
+      status: 'pass',
+      detail: `${pinned}, the key this repository pins`,
+    });
+  } else if (keyAtBase !== null && keyAtBase !== key) {
     checks.push({
       id: 'key',
       title: 'Signing key',
       status: 'fail',
       detail:
         'this PR replaces the signing key, so it could sign its own lock. Change the key in a ' +
-        'PR of its own, reviewed by a person',
+        'PR of its own, or pin the new key id as the trusted key',
     });
     skipRest('not checked: the key is not trusted');
-    checks.push(secretItem());
+    checks.push(workflowItem(), secretItem());
     return finish(null);
+  } else if (keyAtBase === null) {
+    checks.push({
+      id: 'key',
+      title: 'Signing key',
+      status: 'warn',
+      detail:
+        `first lock in this repository, so key ${committedKeyId ?? '?'} is trusted on first use. ` +
+        'Pin it: set the trusted-key input to that id from a repository variable',
+    });
+  } else {
+    checks.push({
+      id: 'key',
+      title: 'Signing key',
+      status: 'pass',
+      detail: 'unchanged from the base branch',
+    });
   }
-  checks.push(
-    keyAtBase === null
-      ? {
-          id: 'key',
-          title: 'Signing key',
-          status: 'warn',
-          detail:
-            'first lock in this repository, so the key is trusted on first use. Protect ' +
-            '.agentforge/ with CODEOWNERS so a later PR cannot replace it unreviewed',
-        }
-      : {
-          id: 'key',
-          title: 'Signing key',
-          status: 'pass',
-          detail: 'unchanged from the base branch',
-        },
-  );
 
   // 3. Signature and approval hashes.
   let parsedJson: unknown;
@@ -281,7 +341,7 @@ export function checkPullRequest(options: SpecCheckOptions): SpecCheckReport {
       detail: verdict.reason,
     });
     skipRest('not checked: the lock did not verify, so its contents cannot be trusted');
-    checks.push(secretItem());
+    checks.push(workflowItem(), secretItem());
     return finish(null);
   }
   const lock = verdict.lock;
@@ -320,20 +380,29 @@ export function checkPullRequest(options: SpecCheckOptions): SpecCheckReport {
     ignore: ['.agentforge'],
     mode: mode === 'strict' ? 'strict' : 'warn',
   });
-  const outside = scope.files.filter((f) => !f.in_scope);
+  // Paths the lock allows beyond the cited files. Never a deleted test: that stays refused.
+  const allow = lock.scope.allow;
+  const files = scope.files.map((f) => {
+    if (f.in_scope || f.reason.startsWith('an existing test was removed')) return f;
+    const glob = matchesAny(f.path, allow);
+    return glob === null ? f : { ...f, in_scope: true, reason: `allowed by the lock (${glob})` };
+  });
+  const removedTest = files.some((f) => f.reason.startsWith('an existing test was removed'));
+  const outside = files.filter((f) => !f.in_scope);
+  const blocked = removedTest || (mode === 'strict' && outside.length > 0);
   checks.push(
     outside.length === 0
       ? {
           id: 'scope',
           title: 'Scope',
           status: 'pass',
-          detail: `${plural(scope.files.length, 'file', 'files')} changed, all cited by a task, named as a test, or new`,
+          detail: `${plural(files.length, 'file', 'files')} changed, all cited by a task, named as a test, new, or allowed by the lock`,
         }
       : {
           id: 'scope',
           title: 'Scope',
-          status: scope.blocked ? 'fail' : 'warn',
-          detail: `${String(outside.length)} of ${String(scope.files.length)} changed file(s) are outside the approved tasks`,
+          status: blocked ? 'fail' : 'warn',
+          detail: `${String(outside.length)} of ${String(files.length)} changed file(s) are outside the approved tasks`,
           items: outside.slice(0, SHOWN).map((f) => `${f.path}: ${f.reason}`),
         },
   );
@@ -410,7 +479,7 @@ export function checkPullRequest(options: SpecCheckOptions): SpecCheckReport {
     }
   }
 
-  checks.push(secretItem());
+  checks.push(workflowItem(), secretItem());
   return finish(lock);
 }
 
