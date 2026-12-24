@@ -28,6 +28,7 @@ generation step alone does not give you:
 3. [Architecture](#architecture)
 4. [The three differentiators in detail](#the-three-differentiators-in-detail)
    - [The PR spec check](#4-the-pr-spec-check-in-your-own-ci)
+   - [Drift watch](#5-drift-watch-is-the-approved-spec-still-true)
 5. [The web application](#the-web-application)
 6. [HTTP API](#http-api)
 7. [Connecting Claude Code](#connecting-claude-code)
@@ -258,6 +259,31 @@ signature, and a deleted test is refused even under an allowed path.
 a governed repository it builds, and asserts that an in-scope PR passes, a drifting PR fails
 and an untrusted key fails.
 
+### 5. Drift watch: is the approved spec still true?
+
+Specs decay after the feature ships: in public repositories, 81.5% of spec files have a
+single commit, and the 2026 study of how teams practise spec-driven development names "the
+code part will be mutated, and the spec will be left alone" as a core pain. No rival checks
+it. Drift watch re-checks an approved spec against a commit, deterministically:
+
+| Finding          | Verdict | When                                                        |
+| ---------------- | ------- | ----------------------------------------------------------- |
+| test-missing     | stale   | the test the gate saw prove a criterion is gone             |
+| test-failing     | stale   | that test now fails (when a test command is given)          |
+| citation-missing | stale   | a file the requirements, design or tasks cite is gone       |
+| symbol-missing   | stale   | a cited symbol is no longer in the file                     |
+| test-changed     | at risk | the proving test was edited after it proved the criterion   |
+| symbol-moved     | at risk | a cited symbol is still in the file, but outside its lines |
+
+- **In CI, after every merge:** copy [`docs/github/drift-watch.yml`](docs/github/drift-watch.yml).
+  It runs this repository as the action with `mode: drift` on pushes to main and weekly,
+  checks every committed lock (signature first) and fails the run on a stale spec, listing
+  why in the job summary.
+- **On the AgentForge machine:** `npm run spec:drift -- --spec <id>` (or `--all`) checks
+  from the database and records each verdict in the append-only `drift_checks` table. The
+  thread header then shows **Still true**, **At risk** or **Stale**, with the commit and the
+  first finding, and `GET /api/specs/:id/drift` returns the latest check.
+
 ---
 
 ## The web application
@@ -311,6 +337,7 @@ are strict Zod objects; mutating requests carry `expected_version`, and approval
 | `GET /api/specs/:id/audit`                   | the audit trail                        |
 | `GET /api/specs/:id/evidence`                | evidence bundle download, with SHA-256 |
 | `GET /api/specs/:id/lock`                    | signed spec lock for CI; `?part=key` for the public key |
+| `GET /api/specs/:id/drift`                   | latest drift check: still true, at risk or stale |
 | `GET /api/specs/:id/cost`                    | measured spend, tokens, cache hit rate |
 | `GET /api/specs/:id/compliance/trace`        | the trace matrix and coverage          |
 | `GET /api/compliance/pack`                   | the rule pack                          |
@@ -436,6 +463,7 @@ npm run sdd:scan -- <repo> [focus...]         # stage-0 scan and verifier demo
 npm run eval -- <repo>... [--commits 15]      # deterministic retrieval ablation
 npm run spec:lock -- <spec id> [--allow globs] # write the signed lock into the repo
 npm run spec:check -- --base origin/main      # check a PR against its lock (CI)
+npm run spec:drift -- [--spec <id> | --all]   # re-check specs against the code
 
 # Live, billable
 npm run sdd:smoke                             # greenfield CREATED -> DESIGN_AWAITING_APPROVAL

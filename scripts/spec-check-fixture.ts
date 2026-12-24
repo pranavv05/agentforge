@@ -4,8 +4,9 @@
  *   npx tsx scripts/spec-check-fixture.ts <dir>
  *
  * Creates `<dir>/origin.git` (a bare remote with `main`) and `<dir>/work`, a clone with
- * two branches: `feature`, which implements the approved spec in scope with a test that
- * fails before and passes after, and `drift`, which also edits a file no task cites.
+ * three branches: `feature`, which implements the approved spec in scope with a test that
+ * fails before and passes after; `drift`, which also edits a file no task cites; and `rot`,
+ * where a later commit deletes the test that proved the spec, for drift watch.
  * Prints `key_id=<id>` for $GITHUB_OUTPUT. The approved spec and its gate run come from
  * the orchestrator's own test helpers, through the real state machine.
  */
@@ -104,6 +105,10 @@ git(work, 'commit', '-q', '-m', 'Add GST validator');
 git(work, 'checkout', '-q', '-b', 'drift');
 write('src/existing.mjs', 'export const old = 2;\n');
 git(work, 'commit', '-q', '-am', 'also change a file no task cites');
+git(work, 'checkout', '-q', 'feature');
+git(work, 'checkout', '-q', '-b', 'rot');
+git(work, 'rm', '-q', 'test/gst.test.mjs');
+git(work, 'commit', '-q', '-m', 'later: the test that proved AC-001 is deleted');
 git(work, 'checkout', '-q', 'feature');
 
 console.log(`key_id=${signer.keyId}`);

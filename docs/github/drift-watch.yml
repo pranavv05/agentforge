@@ -1,0 +1,33 @@
+# Copy to .github/workflows/drift-watch.yml in a repository governed by AgentForge specs.
+# After every merge to main, and every Monday, it re-checks each locked spec against the
+# code: a spec whose proving test was deleted or now fails, or whose cited code is gone,
+# fails the run and is listed in the job summary.
+name: Drift watch
+
+on:
+  push:
+    branches: [main]
+  schedule:
+    - cron: '30 3 * * 1'
+
+permissions:
+  contents: read
+
+jobs:
+  drift-watch:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          # The check compares each proven test with the commit that proved it.
+          fetch-depth: 0
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm ci
+
+      - uses: pranavv05/agentforge@main
+        with:
+          mode: drift
+          test-command: npm test
