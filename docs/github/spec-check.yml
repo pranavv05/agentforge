@@ -1,0 +1,28 @@
+# Copy to .github/workflows/spec-check.yml in the repository an AgentForge spec governs.
+# Commit the lock first: `npm run spec:lock -- <spec id> --repo <this repository>`.
+name: Spec check
+
+on: pull_request
+
+permissions:
+  contents: read
+
+jobs:
+  spec-check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          # The check diffs from the merge base, so it needs the history.
+          fetch-depth: 0
+
+      # Your own setup, so the named tests can run.
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm ci
+
+      - uses: pranavv05/agentforge@main
+        with:
+          test-command: npm test
+          proof: true

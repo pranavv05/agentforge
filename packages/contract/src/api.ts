@@ -515,6 +515,7 @@ export const ROUTES = {
   listTasks: { method: 'GET', path: '/api/specs/:id/tasks' },
   getGate: { method: 'GET', path: '/api/specs/:id/gate' },
   getEvidence: { method: 'GET', path: '/api/specs/:id/evidence' },
+  getSpecLock: { method: 'GET', path: '/api/specs/:id/lock' },
   getOverview: { method: 'GET', path: '/api/overview' },
   getCompliancePack: { method: 'GET', path: '/api/compliance/pack' },
   getComplianceTrace: { method: 'GET', path: '/api/specs/:id/compliance/trace' },

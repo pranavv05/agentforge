@@ -1,0 +1,74 @@
+name: AgentForge spec check
+description: >-
+  Fails a pull request that drifts from its approved AgentForge spec: an edited or
+  re-signed lock, files outside the approved tasks, an untested criterion, failing
+  named tests, or an added credential.
+branding:
+  icon: shield
+  color: green
+
+inputs:
+  base:
+    description: Branch the pull request merges into. Defaults to the PR's base branch.
+    required: false
+    default: ''
+  test-command:
+    description: Command that runs the suite, e.g. `npm test`. Empty skips running the named tests.
+    required: false
+    default: ''
+  proof:
+    description: Also require the named tests to fail at the merge base (`true` or `false`).
+    required: false
+    default: 'false'
+  scope:
+    description: '`strict` fails on a file outside the approved tasks; `warn` only reports it.'
+    required: false
+    default: 'strict'
+  allow-partial:
+    description: Report criteria with no tested mapping as a warning (`true` or `false`).
+    required: false
+    default: 'false'
+  spec:
+    description: Spec id, when the commits carry no `AgentForge-Spec:` trailer and several specs are locked.
+    required: false
+    default: ''
+
+runs:
+  using: composite
+  steps:
+    - uses: actions/setup-node@v4
+      with:
+        node-version: 22
+
+    - name: Install AgentForge
+      shell: bash
+      working-directory: ${{ github.action_path }}
+      run: npm ci --no-audit --no-fund
+
+    - name: Check the pull request against its approved spec
+      shell: bash
+      # Inputs go through the environment, never into the script text, so a value cannot
+      # inject shell.
+      env:
+        AF_ACTION: ${{ github.action_path }}
+        AF_BASE: ${{ inputs.base != '' && inputs.base || github.base_ref }}
+        AF_TEST_COMMAND: ${{ inputs.test-command }}
+        AF_PROOF: ${{ inputs.proof }}
+        AF_SCOPE: ${{ inputs.scope }}
+        AF_ALLOW_PARTIAL: ${{ inputs.allow-partial }}
+        AF_SPEC: ${{ inputs.spec }}
+      run: |
+        set -euo pipefail
+        if [ -z "$AF_BASE" ]; then
+          echo "spec check: no base branch. Run on pull_request, or set the base input." >&2
+          exit 2
+        fi
+        repo="${GITHUB_WORKSPACE:-$PWD}"
+        git -C "$repo" fetch --no-tags --quiet origin "$AF_BASE"
+        args=(--repo "$repo" --base FETCH_HEAD --scope "$AF_SCOPE")
+        if [ -n "$AF_TEST_COMMAND" ]; then args+=(--test-command "$AF_TEST_COMMAND"); fi
+        if [ "$AF_PROOF" = "true" ]; then args+=(--proof); fi
+        if [ "$AF_ALLOW_PARTIAL" = "true" ]; then args+=(--allow-partial); fi
+        if [ -n "$AF_SPEC" ]; then args+=(--spec "$AF_SPEC"); fi
+        cd "$AF_ACTION"
+        npx --no-install tsx scripts/spec-check.ts "${args[@]}"

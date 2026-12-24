@@ -27,6 +27,7 @@ generation step alone does not give you:
 2. [How a spec moves](#how-a-spec-moves)
 3. [Architecture](#architecture)
 4. [The three differentiators in detail](#the-three-differentiators-in-detail)
+   - [The PR spec check](#4-the-pr-spec-check-in-your-own-ci)
 5. [The web application](#the-web-application)
 6. [HTTP API](#http-api)
 7. [Connecting Claude Code](#connecting-claude-code)
@@ -206,6 +207,46 @@ authority; it is fenced in prompts and cannot change the verifier's verdict.
 - The pack is installed automatically at server start and wherever it is consumed
   (`ensurePackInstalled`).
 
+### 4. The PR spec check, in your own CI
+
+Approvals live in AgentForge's database, which a pull request's CI cannot see. Spec Kit
+compares code to the spec inside a chat session, and Kiro runs its checks only in its own
+editor. Neither can stop a merge. The spec check can: it runs in the governed repository's
+CI and fails a pull request that drifts from its approved spec, whichever agent or person
+wrote the code.
+
+1. **Lock the approved spec into the repository.** `npm run spec:lock -- <spec id>` (or
+   **Spec lock** in the thread header) writes `.agentforge/specs/<id>.lock.json` and
+   `.agentforge/signing-key.pub`. The lock holds the approved requirements, design and tasks,
+   the hash each approval bound to and who gave it, and the test the gate saw fail before
+   and pass after for each acceptance criterion. It is signed with the server's Ed25519 key,
+   which stays next to the database (`SDD_LOCK_KEY_PATH`, mode 0600). It is refused until
+   all three documents are approved at their current version.
+2. **Add the check to CI.** Copy [`docs/github/spec-check.yml`](docs/github/spec-check.yml)
+   to `.github/workflows/`. It uses this repository as a GitHub Action, or run it directly:
+   `npm run spec:check -- --base origin/main --test-command "npm test" --proof`.
+
+The check fails the pull request when:
+
+| Check                      | Fails when                                                                                       |
+| -------------------------- | ------------------------------------------------------------------------------------------------ |
+| Linked to an approved spec | no lock is committed, or several are and no commit carries `AgentForge-Spec: <id>`               |
+| Signing key                | the PR replaces `.agentforge/signing-key.pub`, so it could sign its own lock                     |
+| Lock signature             | the lock was edited after export, or signed by another key                                       |
+| Approvals                  | a document's content does not hash to the hash its approval bound to                             |
+| Scope                      | an existing file no task cites is changed (`--scope warn` reports instead), or a test is deleted |
+| Every criterion has a test | a criterion has no gate-passed test, or its test file is missing (`--allow-partial` warns)       |
+| Named tests pass           | the named tests fail at the head; with `--proof`, also when they pass at the merge base          |
+| No secrets added           | an added line holds a credential shape (reported by file and line, never the value)              |
+
+It needs only git and the committed lock: no AgentForge server, no database and no secret.
+The verdict goes to the job summary as a table.
+
+Limits, stated plainly: the first lock in a repository trusts its key on first use (the
+check warns), so protect `.agentforge/` with CODEOWNERS. Scope is judged against the files
+the approved tasks cite, so a greenfield spec, whose tasks cite nothing, passes only new
+files in strict mode.
+
 ---
 
 ## The web application
@@ -258,6 +299,7 @@ are strict Zod objects; mutating requests carry `expected_version`, and approval
 | `POST /api/specs/:id/artifacts/:kind/decide` | approve, reject or request changes     |
 | `GET /api/specs/:id/audit`                   | the audit trail                        |
 | `GET /api/specs/:id/evidence`                | evidence bundle download, with SHA-256 |
+| `GET /api/specs/:id/lock`                    | signed spec lock for CI; `?part=key` for the public key |
 | `GET /api/specs/:id/cost`                    | measured spend, tokens, cache hit rate |
 | `GET /api/specs/:id/compliance/trace`        | the trace matrix and coverage          |
 | `GET /api/compliance/pack`                   | the rule pack                          |
@@ -381,6 +423,8 @@ npm run format
 # No API key, $0
 npm run sdd:scan -- <repo> [focus...]         # stage-0 scan and verifier demo
 npm run eval -- <repo>... [--commits 15]      # deterministic retrieval ablation
+npm run spec:lock -- <spec id> [--repo dir]   # write the signed lock into the repo
+npm run spec:check -- --base origin/main      # check a PR against its lock (CI)
 
 # Live, billable
 npm run sdd:smoke                             # greenfield CREATED -> DESIGN_AWAITING_APPROVAL
