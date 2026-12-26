@@ -14,7 +14,7 @@ import type { Db } from '@agentforge/db';
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import type { z } from 'zod';
-import { latestApproval } from './approvals.ts';
+import { latestApproval, listApprovals } from './approvals.ts';
 import { getHeadArtifact } from './artifacts.ts';
 import { assertSafeGlob } from './globs.ts';
 import { type LockSigner, signLockBody } from './spec-lock-sign.ts';
@@ -40,6 +40,7 @@ function approvedContent<T extends z.ZodType>(
   specId: string,
   kind: 'requirements' | 'design' | 'tasks',
   schema: T,
+  required: number,
 ) {
   const head = getHeadArtifact(db, specId, kind);
   const decision = latestApproval(db, specId, kind);
@@ -55,18 +56,35 @@ function approvedContent<T extends z.ZodType>(
       { spec_id: specId, kind },
     );
   }
+
+  // Every person who approved this exact version, first decision each, oldest first.
+  const seen = new Set<string>();
+  const approvals = listApprovals(db, specId)
+    .filter(
+      (a) => a.artifactKind === kind && a.artifactVersionId === head.id && a.decision === 'approve',
+    )
+    .reverse()
+    .filter((a) => (seen.has(a.actor) ? false : (seen.add(a.actor), true)));
+  if (approvals.length < required) {
+    throw new ValidationError(
+      `the ${kind} of spec ${specId} need ${String(required)} different approvers and have ` +
+        `${String(approvals.length)}; a lock can only record a decision the team actually made`,
+      { spec_id: specId, kind, required_approvals: required },
+    );
+  }
+
   return {
     artifact: {
       version: head.version,
       content_hash: head.contentHash,
       content: schema.parse(JSON.parse(head.contentJson)),
     },
-    approval: {
+    approvals: approvals.map((a) => ({
       kind,
-      content_hash: decision.contentHash,
-      actor: decision.actor,
-      approved_at: decision.createdAt,
-    },
+      content_hash: a.contentHash,
+      actor: a.actor,
+      approved_at: a.createdAt,
+    })),
   };
 }
 
@@ -108,7 +126,7 @@ export interface BuildSpecLockInput {
 export function buildSpecLock(db: Db, specId: string, input: BuildSpecLockInput): SpecLock {
   const spec = requireSpecById(db, specId);
   const [requirements, design, tasks] = KINDS.map(([kind, schema]) =>
-    approvedContent(db, specId, kind, schema),
+    approvedContent(db, specId, kind, schema, spec.requiredApprovals),
   ) as [
     ReturnType<typeof approvedContent<typeof RequirementsProposalSchema>>,
     ReturnType<typeof approvedContent<typeof DesignProposalSchema>>,
@@ -125,7 +143,8 @@ export function buildSpecLock(db: Db, specId: string, input: BuildSpecLockInput)
       design: design.artifact,
       tasks: tasks.artifact,
     },
-    approvals: [requirements.approval, design.approval, tasks.approval],
+    approvals: [...requirements.approvals, ...design.approvals, ...tasks.approvals],
+    ...(spec.requiredApprovals > 1 ? { required_approvals: spec.requiredApprovals } : {}),
     tests: gateTests(db, specId),
     scope: { allow: [...new Set((input.allow ?? []).map(assertSafeGlob))] },
     key_id: input.signer.keyId,

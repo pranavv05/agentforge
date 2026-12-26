@@ -1,13 +1,17 @@
 import {
   AgentForgeError,
   ApiErrorSchema,
+  ForbiddenError,
+  type TeamPermission,
+  type TeamRole,
   ValidationError,
   isAgentForgeError,
+  roleAllows,
 } from '@agentforge/contract';
 import { newCorrelationId, runLogger, type Actor } from '@agentforge/orchestrator';
 import { NextResponse } from 'next/server';
 import { z } from 'zod';
-import { requestActor } from './actor';
+import { requestMember } from './actor';
 
 /**
  * The route-handler wrapper.
@@ -46,6 +50,10 @@ export interface RequestContext<A extends Actor | null = Actor> {
   readonly log: ReturnType<typeof runLogger>;
   /** The signed-in human, resolved from the session cookie. */
   readonly actor: A;
+  /** Their team role; null only on an anonymous route. */
+  readonly role: A extends Actor ? TeamRole : null;
+  /** Their user id; null only on an anonymous route. */
+  readonly userId: A extends Actor ? string : null;
 }
 
 type Handler<T, A extends Actor | null = Actor> = (ctx: RequestContext<A>) => Promise<T> | T;
@@ -61,6 +69,36 @@ export interface HandleOptions {
    * to make the default visible by contrast.
    */
   readonly allowAnonymous?: boolean;
+  /**
+   * What the signed-in person's role must allow.
+   *
+   * Defaults by method, so a new route is safe without anyone remembering: a GET only
+   * reads, anything else writes. Approval and team management say so at the call site.
+   */
+  readonly need?: TeamPermission;
+}
+
+const READ_METHODS = new Set(['GET', 'HEAD', 'OPTIONS']);
+
+/** The permission a request needs when its route does not name one. */
+export function defaultPermission(method: string): TeamPermission {
+  return READ_METHODS.has(method.toUpperCase()) ? 'read' : 'write';
+}
+
+const DOES: Record<TeamPermission, string> = {
+  read: 'read this',
+  write: 'change specs or run agents',
+  approve: 'approve or send back',
+  manage_team: 'change who is on the team',
+};
+
+function assertAllowed(role: TeamRole, permission: TeamPermission): void {
+  if (!roleAllows(role, permission)) {
+    throw new ForbiddenError(
+      `your role is ${role}, which can't ${DOES[permission]}. Ask an owner to change your role.`,
+      { role, needs: permission },
+    );
+  }
 }
 
 /** Serialises a successful result at the given status. */
@@ -98,14 +136,27 @@ export async function handle<T>(
     // The cast reconciles the two overloads in one implementation. It is sound because
     // the branch that produces `null` is exactly the branch the anonymous overload
     // selects, and that pairing is the only thing the overloads promise.
-    const body =
-      options.allowAnonymous === true
-        ? await (handler as Handler<T, null>)({ correlationId, log, actor: null })
-        : await (handler as Handler<T>)({
-            correlationId,
-            log,
-            actor: await requestActor(request),
-          });
+    let body: T;
+    if (options.allowAnonymous === true) {
+      body = await (handler as Handler<T, null>)({
+        correlationId,
+        log,
+        actor: null,
+        role: null,
+        userId: null,
+      });
+    } else {
+      const member = await requestMember(request);
+      // Also before body parsing: a viewer learns nothing from a write they can't make.
+      assertAllowed(member.role, options.need ?? defaultPermission(request.method));
+      body = await (handler as Handler<T>)({
+        correlationId,
+        log,
+        actor: member.actor,
+        role: member.role,
+        userId: member.userId,
+      });
+    }
 
     return ok(body, successStatus);
   } catch (error) {

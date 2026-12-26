@@ -58,7 +58,16 @@ export const SpecLockBodySchema = z.strictObject({
     design: lockedArtifact(DesignProposalSchema),
     tasks: lockedArtifact(TasksProposalSchema),
   }),
-  approvals: z.array(SpecLockApprovalSchema).length(3),
+  /**
+   * At least one approval per artifact. More than three when the spec needed more than
+   * one approver: every person who approved the locked version is listed.
+   */
+  approvals: z.array(SpecLockApprovalSchema).min(3).max(15),
+  /**
+   * How many different people had to approve each artifact. Left out when it was 1, so
+   * a lock from a one-approver server is byte-for-byte what it was before roles.
+   */
+  required_approvals: z.number().int().min(2).max(5).optional(),
   tests: z.array(SpecLockTestSchema),
   /**
    * Extra paths the PR may change beyond the files the tasks cite, as globs (`src/**`,

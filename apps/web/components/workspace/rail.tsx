@@ -74,9 +74,12 @@ export function Rail({
           <span className="rail__count tabular">{threads.length}</span>
         </p>
 
-        <Link className="rail__new" href="/workspace/new">
-          <span aria-hidden="true">+</span> New spec
-        </Link>
+        {/* A viewer can't create a spec, so they aren't offered a button the server refuses. */}
+        {user.role !== 'viewer' && (
+          <Link className="rail__new" href="/workspace/new">
+            <span aria-hidden="true">+</span> New spec
+          </Link>
+        )}
       </div>
 
       <div className="rail__list">
@@ -108,10 +111,12 @@ export function Rail({
         <span className="rail__avatar" aria-hidden="true">
           {initials(user.name)}
         </span>
-        <span className="rail__who">
+        {/* The role is a link to the team page: the first place anyone goes to ask "why
+            can't I approve?" is the word that says what they are. */}
+        <Link className="rail__who" href="/team" title="Team and roles">
           <span className="rail__name">{user.name}</span>
-          <span className="rail__role">{user.role}</span>
-        </span>
+          <span className="rail__role">{user.role} · Team</span>
+        </Link>
         {/* The dock carries the theme at desktop width; on a phone the dock is gone and the
             drawer is the only place left for it. */}
         <span className="rail__theme">

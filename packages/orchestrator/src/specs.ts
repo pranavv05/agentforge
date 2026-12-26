@@ -4,6 +4,8 @@ import {
   NotFoundError,
   type SpecMode,
   type SpecState,
+  MAX_REQUIRED_APPROVALS,
+  MIN_REQUIRED_APPROVALS,
   ValidationError,
 } from '@agentforge/contract';
 import { type Db, schema } from '@agentforge/db';
@@ -27,6 +29,11 @@ import type { Actor, SpecRow } from './types.ts';
 export interface CreateSpecInput extends CreateSpecRequest {
   readonly actor: Actor;
   readonly correlationId?: string;
+  /**
+   * Different people who must approve each artifact. The web app passes the server's
+   * `SDD_REQUIRED_APPROVALS`; the seed script and eval harness leave it at 1.
+   */
+  readonly requiredApprovals?: number;
 }
 
 /**
@@ -74,6 +81,18 @@ export function createSpec(db: Db, input: CreateSpecInput): SpecRow {
     throw new ValidationError('greenfield specs must not set a repo_path');
   }
 
+  const requiredApprovals = input.requiredApprovals ?? MIN_REQUIRED_APPROVALS;
+  if (
+    !Number.isInteger(requiredApprovals) ||
+    requiredApprovals < MIN_REQUIRED_APPROVALS ||
+    requiredApprovals > MAX_REQUIRED_APPROVALS
+  ) {
+    throw new ValidationError(
+      `required approvals must be ${String(MIN_REQUIRED_APPROVALS)} to ${String(MAX_REQUIRED_APPROVALS)}`,
+      { required_approvals: requiredApprovals },
+    );
+  }
+
   const repoPath = input.repo_path === null ? null : normaliseRepoPath(input.repo_path);
   const now = new Date().toISOString();
 
@@ -85,6 +104,7 @@ export function createSpec(db: Db, input: CreateSpecInput): SpecRow {
     repoPath,
     status: 'CREATED',
     version: 0,
+    requiredApprovals,
     createdBy: input.actor.id,
     createdAt: now,
     updatedAt: now,

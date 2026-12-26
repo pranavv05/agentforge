@@ -36,6 +36,11 @@ export const SpecSchema = z.strictObject({
    * value they last read so a stale tab cannot drive the state machine backwards.
    */
   version: z.number().int().nonnegative(),
+  /**
+   * How many different people must approve each artifact. Fixed when the spec is
+   * created from `SDD_REQUIRED_APPROVALS`; see roles.ts.
+   */
+  required_approvals: z.number().int().min(1).max(5),
   created_by: z.string().min(1).max(200),
   created_at: z.iso.datetime(),
   updated_at: z.iso.datetime(),
