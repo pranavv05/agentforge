@@ -31,7 +31,7 @@ generation step alone does not give you:
    - [Drift watch](#5-drift-watch-is-the-approved-spec-still-true)
 5. [The web application](#the-web-application)
 6. [HTTP API](#http-api)
-7. [Connecting Claude Code](#connecting-claude-code)
+7. [Connecting your coding agent](#connecting-your-coding-agent)
 8. [Configuration](#configuration)
 9. [Commands](#commands)
 10. [The LLM layer](#the-llm-layer)
@@ -349,7 +349,7 @@ site. A test fails the build if a route is undocumented or a documented route is
 
 ---
 
-## Connecting Claude Code
+## Connecting your coding agent
 
 Once per repository, from the AgentForge checkout:
 
@@ -373,7 +373,31 @@ All of them go into the repository's own `.git/info/exclude`, so nothing is comm
 the test gate's clean-tree check is unaffected. `npm run connect -- <repo> --remove`
 takes it all back out. To pin another spec later, re-run with `--spec`.
 
-Then tell Claude Code what to do:
+**Cursor, Copilot, Codex and Gemini CLI.** Add `--agent` with a list, or `all`:
+
+```bash
+npm run connect -- /absolute/path/to/your/repo --spec <spec-id> --agent cursor,codex
+```
+
+Each agent gets the same MCP server and the same edit guard, in its own files:
+
+| Agent       | MCP server                         | Edit guard                                                    |
+| ----------- | ---------------------------------- | ------------------------------------------------------------- |
+| Claude Code | `.mcp.json`                        | `PreToolUse` in `.claude/settings.local.json`                 |
+| Cursor      | `.cursor/mcp.json`                 | `preToolUse` in `.cursor/hooks.json` (fails closed)           |
+| Copilot     | `.mcp.json` (CLI and VS Code)      | `preToolUse` in `.github/hooks/agentforge-sdd.json`           |
+| Codex       | `[mcp_servers]` block in `.codex/config.toml` | `PreToolUse` in `.codex/hooks.json`; trust the folder and approve it with `/hooks` |
+| Gemini CLI  | `mcpServers` in `.gemini/settings.json` | `BeforeTool` in `.gemini/settings.json`                  |
+
+The hook is one program that reads each agent's payload shape and answers in the form that
+agent honours (exit 2 for Claude Code, Cursor, Codex and Gemini CLI; a `deny` decision on
+stdout for Copilot). Every file is merged, kept local through `.git/info/exclude`, and
+removed by `--remove`. `npm run e2e:agents` starts the server from each agent's own file and
+runs each hook as declared, with that agent's payload. It does not run the agents
+themselves, which need accounts; Copilot's cloud agent reads only committed hooks, so commit
+`.github/hooks/` for it. Whatever the agent, the test gate still decides when a task is complete.
+
+Then tell the agent what to do:
 
 > Call get_approved_spec, then next_task, then start_task, implement that one task with a
 > test for each acceptance criterion, commit it, then complete_task with evidence, the

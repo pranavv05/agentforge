@@ -458,7 +458,7 @@ describe('Bash is not a side door', () => {
     const outcome = runHook(bashPayload(dir, command));
     expect(outcome.status).toBe(2);
     expect(outcome.decision).toBe('deny');
-    expect(outcome.reason).toContain('This Bash command writes files');
+    expect(outcome.reason).toContain('This shell command writes files');
     expect(outcome.reason).toContain('DESIGN_AWAITING_APPROVAL');
   });
 
@@ -510,7 +510,7 @@ describe('Bash is not a side door', () => {
 
     const outcome = runHook(bashPayload(dir, 42));
     expect(outcome.status).toBe(2);
-    expect(outcome.reason).toContain('could not read the Bash command');
+    expect(outcome.reason).toContain('could not read the shell command');
   });
 
   it('is in the plugin matcher, so Claude Code actually calls the hook for Bash', () => {

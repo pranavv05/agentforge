@@ -36,6 +36,7 @@
     "connect": "tsx scripts/connect.ts",
     "e2e:implement": "tsx scripts/e2e-implement.ts",
     "e2e:web": "tsx scripts/e2e-web.ts",
+    "e2e:agents": "tsx scripts/e2e-agents.ts",
     "spec:lock": "tsx scripts/spec-lock.ts",
     "spec:check": "tsx scripts/spec-check.ts",
     "spec:drift": "tsx scripts/spec-drift.ts"

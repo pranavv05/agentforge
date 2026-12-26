@@ -83,6 +83,11 @@ jobs:
       - name: End to end, implementation phase
         run: npm run e2e:implement
 
+      # The same setup for Cursor, Copilot, Codex and Gemini CLI: each agent's own config
+      # file starts the server, and each agent's hook refuses in the form it honours.
+      - name: End to end, every agent
+        run: npm run e2e:agents
+
       - name: Build
         run: npm run build
 

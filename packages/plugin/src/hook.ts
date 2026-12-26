@@ -30,6 +30,7 @@ import Database from 'better-sqlite3';
 import { existsSync, readFileSync } from 'node:fs';
 import { isAbsolute, join, resolve } from 'node:path';
 import { bashWriteReason } from './bash-writes.ts';
+import { agentFromArgv, denial, readToolCall } from './hook-dialects.ts';
 import { readSessionConfig } from './session-config.ts';
 
 /**
@@ -42,16 +43,10 @@ import { readSessionConfig } from './session-config.ts';
  */
 const IMPLEMENTATION_STATES: readonly string[] = ['READY_FOR_IMPLEMENTATION', 'IMPLEMENTING'];
 
-/** Tools this hook governs. Kept in step with the plugin's matcher. */
-const GOVERNED_TOOLS: readonly string[] = ['Edit', 'Write', 'NotebookEdit', 'MultiEdit', 'Bash'];
+/** Which agent's hook contract to speak: `--agent cursor`, defaulting to Claude Code. */
+const AGENT = agentFromArgv(process.argv.slice(2));
 
 const STDIN_TIMEOUT_MS = 2_000;
-
-interface HookInput {
-  readonly tool_name?: unknown;
-  readonly cwd?: unknown;
-  readonly tool_input?: { readonly file_path?: unknown; readonly command?: unknown } | undefined;
-}
 
 /** Emits the allow outcome: no output, exit 0, normal permission flow continues. */
 function allow(): never {
@@ -66,17 +61,10 @@ function allow(): never {
  * because exit 2 is honoured independently.
  */
 function deny(reason: string): never {
-  process.stdout.write(
-    `${JSON.stringify({
-      hookSpecificOutput: {
-        hookEventName: 'PreToolUse',
-        permissionDecision: 'deny',
-        permissionDecisionReason: reason,
-      },
-    })}\n`,
-  );
-  process.stderr.write(`${reason}\n`);
-  process.exit(2);
+  const out = denial(AGENT, reason);
+  if (out.stdout.length > 0) process.stdout.write(out.stdout);
+  if (out.stderr.length > 0) process.stderr.write(out.stderr);
+  process.exit(out.exitCode);
 }
 
 /** Reads all of stdin, or gives up. A hook that waits forever is not a gate. */
@@ -151,36 +139,29 @@ interface TaskRow {
 async function main(): Promise<void> {
   const raw = await readStdin();
 
-  let input: HookInput;
+  let parsed: unknown;
   try {
-    input = JSON.parse(raw) as HookInput;
+    parsed = JSON.parse(raw);
   } catch {
-    // Malformed input means we cannot tell what is being attempted.
     deny('The AgentForge governance hook could not parse its input, so it refused the edit.');
   }
 
-  const toolName = typeof input.tool_name === 'string' ? input.tool_name : '';
-  if (!GOVERNED_TOOLS.includes(toolName)) allow();
+  const call = readToolCall(parsed);
+  if (call.kind === 'other') allow();
 
-  const cwd = typeof input.cwd === 'string' && input.cwd.length > 0 ? input.cwd : process.cwd();
+  const cwd = call.cwd ?? process.cwd();
 
   const specId = resolveSpecId(cwd);
-  // Not an SDD implementation session: this hook has no authority here.
   if (specId === null) allow();
 
-  // Bash is governed only when the command writes files. Reading, searching and running
-  // the tests stay available in every state, because an agent that cannot look at the
-  // code before approval cannot help shape the design. A command that writes is held to
-  // exactly the same rule as Edit and Write; otherwise Bash is a side door around them.
   let action = 'Editing';
-  if (toolName === 'Bash') {
-    const command = input.tool_input?.command;
-    if (typeof command !== 'string') {
-      deny('The AgentForge governance hook could not read the Bash command, so it refused it.');
+  if (call.kind === 'shell') {
+    if (call.command === null) {
+      deny('The AgentForge governance hook could not read the shell command, so it refused it.');
     }
-    const writes = bashWriteReason(command);
+    const writes = bashWriteReason(call.command);
     if (writes === null) allow();
-    action = `This Bash command writes files (${writes}), so running it`;
+    action = `This shell command writes files (${writes}), so running it`;
   }
 
   const dbPath = resolveDbPath(cwd);
