@@ -10,6 +10,7 @@ import {
   getHeadArtifact,
   getSpec,
   getSpecGate,
+  latestDriftCheck,
   listArtifactVersions,
   listAuditEntries,
 } from '@agentforge/orchestrator';
@@ -167,6 +168,7 @@ export default async function ThreadPage({
           gateVerified={gate.tasks.filter((task) => task.status === 'completed').length}
           gateOpen={showGate}
           view={doc ?? null}
+          drift={latestDriftCheck(db, id)}
         >
           <StageStepper
             specId={id}

@@ -1,0 +1,103 @@
+name: AgentForge spec check
+description: >-
+  Fails a pull request that drifts from its approved AgentForge spec: an edited or
+  re-signed lock, files outside the approved tasks, an untested criterion, failing
+  named tests, or an added credential.
+branding:
+  icon: shield
+  color: green
+
+inputs:
+  mode:
+    description: >-
+      `check` (default) judges a pull request against its spec. `drift` re-checks every
+      locked spec against the current commit, for runs on main after a merge or on a schedule.
+    required: false
+    default: 'check'
+  base:
+    description: Branch the pull request merges into. Defaults to the PR's base branch.
+    required: false
+    default: ''
+  test-command:
+    description: Command that runs the suite, e.g. `npm test`. Empty skips running the named tests.
+    required: false
+    default: ''
+  proof:
+    description: Also require the named tests to fail at the merge base (`true` or `false`).
+    required: false
+    default: 'false'
+  scope:
+    description: '`strict` fails on a file outside the approved tasks; `warn` only reports it.'
+    required: false
+    default: 'strict'
+  allow-partial:
+    description: Report criteria with no tested mapping as a warning (`true` or `false`).
+    required: false
+    default: 'false'
+  trusted-key:
+    description: >-
+      Key id the repository trusts, printed by `npm run spec:lock`. Pass it from a repository
+      variable (`vars.AGENTFORGE_KEY_ID`) so a PR cannot change it. Empty trusts the key on
+      the base branch, or the first one committed.
+    required: false
+    default: ''
+  repo:
+    description: Path of the repository to check. Defaults to the workspace.
+    required: false
+    default: ''
+  spec:
+    description: Spec id, when the commits carry no `AgentForge-Spec:` trailer and several specs are locked.
+    required: false
+    default: ''
+
+runs:
+  using: composite
+  steps:
+    - uses: actions/setup-node@v5
+      with:
+        node-version: 24
+
+    - name: Install AgentForge
+      shell: bash
+      working-directory: ${{ github.action_path }}
+      # Skipped when this checkout is already installed (the action testing itself).
+      run: |
+        if [ -x node_modules/.bin/tsx ]; then echo "AgentForge already installed"; else npm ci --no-audit --no-fund; fi
+
+    - name: Check the pull request against its approved spec
+      shell: bash
+      # Inputs go through the environment, never into the script text, so a value cannot
+      # inject shell.
+      env:
+        AF_ACTION: ${{ github.action_path }}
+        AF_BASE: ${{ inputs.base != '' && inputs.base || github.base_ref }}
+        AF_TEST_COMMAND: ${{ inputs.test-command }}
+        AF_PROOF: ${{ inputs.proof }}
+        AF_SCOPE: ${{ inputs.scope }}
+        AF_ALLOW_PARTIAL: ${{ inputs.allow-partial }}
+        AF_SPEC: ${{ inputs.spec }}
+        AF_TRUSTED_KEY: ${{ inputs.trusted-key }}
+        AF_REPO: ${{ inputs.repo }}
+        AF_MODE: ${{ inputs.mode }}
+      run: |
+        set -euo pipefail
+        repo="${AF_REPO:-${GITHUB_WORKSPACE:-$PWD}}"
+        if [ "$AF_MODE" = "drift" ]; then
+          args=(--repo "$repo")
+          if [ -n "$AF_TEST_COMMAND" ]; then args+=(--test-command "$AF_TEST_COMMAND"); fi
+          cd "$AF_ACTION"
+          exec npx --no-install tsx scripts/spec-drift.ts "${args[@]}"
+        fi
+        if [ -z "$AF_BASE" ]; then
+          echo "spec check: no base branch. Run on pull_request, or set the base input." >&2
+          exit 2
+        fi
+        git -C "$repo" fetch --no-tags --quiet origin "$AF_BASE"
+        args=(--repo "$repo" --base FETCH_HEAD --scope "$AF_SCOPE")
+        if [ -n "$AF_TEST_COMMAND" ]; then args+=(--test-command "$AF_TEST_COMMAND"); fi
+        if [ "$AF_PROOF" = "true" ]; then args+=(--proof); fi
+        if [ "$AF_ALLOW_PARTIAL" = "true" ]; then args+=(--allow-partial); fi
+        if [ -n "$AF_SPEC" ]; then args+=(--spec "$AF_SPEC"); fi
+        if [ -n "$AF_TRUSTED_KEY" ]; then args+=(--trusted-key "$AF_TRUSTED_KEY"); fi
+        cd "$AF_ACTION"
+        npx --no-install tsx scripts/spec-check.ts "${args[@]}"
