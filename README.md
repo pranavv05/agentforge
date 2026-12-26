@@ -425,6 +425,9 @@ Set in `.env` (see `.env.example`).
 | `SDD_PROOF`                                               | `off` disables the fail-before proof; default on                           |
 | `SDD_MCP_TOKEN`                                           | Turns on `/api/mcp`; bearer token, 32+ characters                          |
 | `SDD_MCP_REPOS`                                           | Repositories `/api/mcp` may run the test gate in, comma-separated          |
+| `SDD_REPO_ROOTS`                                          | Folders a brownfield spec's repo may live in, comma-separated (default: home, temp and the folder holding this checkout; hidden folders never) |
+| `SDD_ALLOWED_EMAILS`                                      | Who may sign up after the first account: addresses or `@domain` entries     |
+| `SDD_SIGNUP`                                              | `open` to allow anyone to sign up (demos, the e2e suite); unset is invite-only |
 | `SDD_SCOPE_MODE`                                          | `warn` (default) records out-of-scope files; `strict` refuses them         |
 | `SDD_RUN_COST_CAP_USD`                                    | hard spend ceiling per spec run; exceeding it aborts with `BUDGET_EXCEEDED` |
 | `SDD_MODEL_CONTEXT`, `_REQUIREMENTS`, `_DESIGN`, `_TASKS` | model per stage                                                            |
@@ -550,7 +553,9 @@ All live figures come from `llm_calls` on runs through OpenRouter on Haiku 5.5 u
 
 ### Retrieval ablation, recall@10, 15 mined commits per repository
 
-Re-run on fresh clones of `execa` (HEAD `247faa0`) and `requests` (HEAD `3c7baaa`):
+Run on fresh clones of `execa` (HEAD `247faa0`) and `requests` (HEAD `3c7baaa`), and reproduced
+exactly on 24 Dec 2026 against `execa` `6f856d5` and `requests` `76dfda3d` (the same 15 mined
+commits each; full tables in [docs/eval/retrieval-2026-12-24.md](docs/eval/retrieval-2026-12-24.md)):
 
 | arm           | execa (TypeScript) | requests (Python) |
 | ------------- | ------------------ | ----------------- |
