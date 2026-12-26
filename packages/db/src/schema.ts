@@ -333,6 +333,25 @@ export const taskTestRuns = sqliteTable(
   (t) => [index('idx_task_test_runs_spec').on(t.specId, t.taskKey)],
 );
 
+export const driftChecks = sqliteTable(
+  'drift_checks',
+  {
+    id: text('id').primaryKey(),
+    specId: text('spec_id')
+      .notNull()
+      .references(() => specs.id, { onDelete: 'cascade' }),
+    commitSha: text('commit_sha').notNull(),
+    status: text('status', { enum: ['fresh', 'at_risk', 'stale'] }).notNull(),
+    findings: text('findings')
+      .notNull()
+      .default(sql`'[]'`),
+    testsRun: integer('tests_run').notNull(),
+    checkedBy: text('checked_by').notNull(),
+    createdAt: text('created_at').notNull(),
+  },
+  (t) => [index('idx_drift_checks_spec').on(t.specId, t.createdAt)],
+);
+
 export const schemaMigrations = sqliteTable('schema_migrations', {
   name: text('name').primaryKey(),
   appliedAt: text('applied_at').notNull(),

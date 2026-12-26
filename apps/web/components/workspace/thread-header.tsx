@@ -8,6 +8,39 @@ export function evidenceHref(specId: string): string {
   return `/api/specs/${encodeURIComponent(specId)}/evidence`;
 }
 
+/** The signed spec lock's route, committed so CI can check pull requests against it. */
+export function lockHref(specId: string): string {
+  return `/api/specs/${encodeURIComponent(specId)}/lock`;
+}
+
+/** A lock exists once the tasks are approved: from release for implementation on. */
+export function canLock(status: SpecState): boolean {
+  return status === 'READY_FOR_IMPLEMENTATION' || status === 'IMPLEMENTING' || status === 'DONE';
+}
+
+/** The latest drift check's verdict, as the header shows it. */
+export interface DriftBadge {
+  readonly status: 'fresh' | 'at_risk' | 'stale';
+  readonly commit_sha: string;
+  readonly created_at: string;
+  readonly findings: readonly { readonly detail: string }[];
+}
+
+const DRIFT_CHIP: Record<DriftBadge['status'], { tone: string; label: string }> = {
+  fresh: { tone: 'done', label: 'Still true' },
+  at_risk: { tone: 'wait', label: 'At risk' },
+  stale: { tone: 'fail', label: 'Stale' },
+};
+
+/** The chip's hover text: which commit, when, and the first finding. */
+export function driftTitle(drift: DriftBadge): string {
+  const first = drift.findings[0]?.detail;
+  return (
+    `Drift watch at ${drift.commit_sha.slice(0, 12)}, ${drift.created_at.slice(0, 10)}` +
+    (first === undefined ? ': every test and citation still holds' : `: ${first}`)
+  );
+}
+
 /** The name the bundle is saved under. */
 export function evidenceFile(specId: string): string {
   return `agentforge-evidence-${specId}.json`;
@@ -72,6 +105,7 @@ export function ThreadHeader({
   gateVerified,
   gateOpen,
   view = null,
+  drift = null,
   children,
 }: {
   title: string;
@@ -86,6 +120,8 @@ export function ThreadHeader({
   gateOpen: boolean;
   /** The view open in the pane (`?doc=`), so its tool can be marked current. */
   view?: string | null;
+  /** The latest drift check, when one has run; shown as a chip beside the state. */
+  drift?: DriftBadge | null;
   children?: ReactNode;
 }) {
   return (
@@ -105,6 +141,16 @@ export function ThreadHeader({
             <span className="chip chip--quiet">
               {mode === 'brownfield' ? 'Existing repo' : 'New code'}
             </span>
+            {drift !== null && (
+              <span
+                className={`chip chip--${DRIFT_CHIP[drift.status].tone}`}
+                title={driftTitle(drift)}
+              >
+                <span className="chip__dot" aria-hidden="true" />
+                {DRIFT_CHIP[drift.status].label}
+                <span className="visually-hidden">: {driftTitle(drift)}</span>
+              </span>
+            )}
 
             <nav className="thead__tools" aria-label="Record of this spec">
               <Link
@@ -133,6 +179,17 @@ export function ThreadHeader({
                 <ToolIcon name="download" />
                 Download evidence
               </a>
+              {canLock(status) && (
+                <a
+                  className="tool tool--download"
+                  href={lockHref(specId)}
+                  download={`${specId}.lock.json`}
+                  title="Commit at .agentforge/specs/ so CI checks pull requests against this spec"
+                >
+                  <ToolIcon name="download" />
+                  Spec lock
+                </a>
+              )}
             </nav>
           </div>
         </div>

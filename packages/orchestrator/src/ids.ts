@@ -10,7 +10,7 @@ import { randomBytes } from 'node:crypto';
  */
 
 export type IdPrefix =
-  'spec' | 'art' | 'apr' | 'aud' | 'clr' | 'ev' | 'task' | 'llm' | 'mod' | 'trc' | 'tst';
+  'spec' | 'art' | 'apr' | 'aud' | 'clr' | 'ev' | 'task' | 'llm' | 'mod' | 'trc' | 'tst' | 'drift';
 
 export function newId(prefix: IdPrefix): string {
   return `${prefix}_${Date.now().toString(36)}${randomBytes(5).toString('hex')}`;

@@ -603,13 +603,19 @@ function seedSpecC(): string {
   });
   syncTasks(db, spec.id, tasks);
 
-  transition(db, {
+  // Released the way the app does it: a hash-bound approval of the tasks, which moves the
+  // spec to READY_FOR_IMPLEMENTATION. A raw transition would leave no tasks approval on
+  // record, so the spec could not be exported as a lock.
+  const tasksHead = getHeadArtifact(db, spec.id, 'tasks');
+  if (tasksHead === undefined) throw new Error('expected tasks');
+  decideArtifact(db, {
     specId: spec.id,
-    from: 'TASKS_GENERATED',
-    to: 'READY_FOR_IMPLEMENTATION',
+    kind: 'tasks',
+    contentHash: tasksHead.contentHash,
+    decision: 'approve',
+    comment: 'Released for implementation.',
     actor: REVIEWER,
     expectedVersion: v().version,
-    reason: 'Released for implementation.',
   });
 
   for (const [stage, inputTokens, outputTokens, cacheRead] of [

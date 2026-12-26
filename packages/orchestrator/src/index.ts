@@ -122,6 +122,7 @@ export {
   isTestPath,
   findSecret,
   runFailBeforeProof,
+  runNamedTests,
   scanAddedSecrets,
   testFileOf,
   type GateRequest,
@@ -154,3 +155,36 @@ export {
   checkoutParent,
   containingRoot,
 } from './repo-roots.ts';
+
+export {
+  buildSpecLock,
+  serializeSpecLock,
+  writeSpecLockFiles,
+  type BuildSpecLockInput,
+} from './spec-lock.ts';
+export {
+  defaultSigningKeyPath,
+  keyIdOf,
+  loadOrCreateSigner,
+  signLockBody,
+  verifySpecLock,
+  type LockSigner,
+  type LockVerdict,
+} from './spec-lock-sign.ts';
+export { checkPullRequest, renderSpecCheck, type SpecCheckOptions } from './spec-check.ts';
+
+export {
+  DRIFT_STATUSES,
+  DriftFindingSchema,
+  checkDrift,
+  driftInputFromDb,
+  driftInputFromLock,
+  latestDriftCheck,
+  recordDriftCheck,
+  renderDrift,
+  type DriftCheckRow,
+  type DriftFinding,
+  type DriftInput,
+  type DriftReport,
+  type DriftStatus,
+} from './drift.ts';
