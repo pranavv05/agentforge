@@ -122,6 +122,7 @@ export {
   isTestPath,
   findSecret,
   runFailBeforeProof,
+  runNamedTests,
   scanAddedSecrets,
   testFileOf,
   type GateRequest,
@@ -147,3 +148,20 @@ export type { Actor, ArtifactRow, SpecRow, Tx } from './types.ts';
 export { getSpecGate } from './gate-view.ts';
 
 export { awaitsHuman, getOverview, refusedBy } from './overview.ts';
+
+export {
+  buildSpecLock,
+  serializeSpecLock,
+  writeSpecLockFiles,
+  type BuildSpecLockInput,
+} from './spec-lock.ts';
+export {
+  defaultSigningKeyPath,
+  keyIdOf,
+  loadOrCreateSigner,
+  signLockBody,
+  verifySpecLock,
+  type LockSigner,
+  type LockVerdict,
+} from './spec-lock-sign.ts';
+export { checkPullRequest, renderSpecCheck, type SpecCheckOptions } from './spec-check.ts';

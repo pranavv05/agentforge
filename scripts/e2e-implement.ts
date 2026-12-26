@@ -127,7 +127,7 @@ async function main(): Promise<void> {
     'test/smoke.test.js',
     "require('node:test')('loads', () => { require('../src/series.js'); });\n",
   );
-  commit('initial');
+  const initial = commit('initial');
 
   const specId = releasedSpec();
 
@@ -337,6 +337,92 @@ async function main(): Promise<void> {
     'the credential finding is stored, without the credential',
   );
   db.$client.close();
+
+  // ---- the PR spec check: lock the approved spec into the repo, then judge the work as a PR
+  const lockEnv = {
+    ...process.env,
+    SDD_DB_PATH: dbPath,
+    SDD_LOCK_KEY_PATH: join(scratch, 'lock-signing.key'),
+  };
+  const locked = spawnSync(
+    'npx',
+    [
+      'tsx',
+      join(ROOT, 'scripts', 'spec-lock.ts'),
+      specId,
+      '--repo',
+      repo,
+      '--as',
+      'e2e@example.com',
+    ],
+    { cwd: ROOT, encoding: 'utf8', env: lockEnv },
+  );
+  ok(
+    locked.status === 0 && locked.stdout.includes(`.agentforge/specs/${specId}.lock.json`),
+    'npm run spec:lock writes the signed lock and the public key into the repository',
+    `${locked.stdout}${locked.stderr}`,
+  );
+  commit('lock the approved spec');
+  const specCheck = (...extra: string[]) =>
+    spawnSync(
+      'npx',
+      [
+        'tsx',
+        join(ROOT, 'scripts', 'spec-check.ts'),
+        '--repo',
+        repo,
+        '--base',
+        initial,
+        '--test-command',
+        'npm test',
+        ...extra,
+      ],
+      { cwd: ROOT, encoding: 'utf8', env: { ...process.env, GITHUB_STEP_SUMMARY: '' } },
+    );
+  // The seeded tasks cite no files (the spec is greenfield), so editing the existing
+  // src/series.js is outside the approved tasks: strict mode, the default, fails the PR.
+  const strict = specCheck();
+  ok(
+    strict.status === 1 &&
+      strict.stdout.includes('src/series.js: existing file the task does not cite'),
+    'npm run spec:check fails the PR by default: it edits a file no approved task cites',
+    `${strict.stdout}${strict.stderr}`,
+  );
+  const relocked = spawnSync(
+    'npx',
+    [
+      'tsx',
+      join(ROOT, 'scripts', 'spec-lock.ts'),
+      specId,
+      '--repo',
+      repo,
+      '--as',
+      'e2e@example.com',
+      '--allow',
+      'src/**',
+    ],
+    { cwd: ROOT, encoding: 'utf8', env: lockEnv },
+  );
+  const keyId = /trusted-key input to ([0-9a-f]{16})/.exec(relocked.stdout)?.[1] ?? '';
+  commit('lock again, allowing src/**');
+  const passing = specCheck('--proof', '--trusted-key', keyId);
+  ok(
+    relocked.status === 0 &&
+      passing.status === 0 &&
+      passing.stdout.includes('AgentForge spec check: passed') &&
+      passing.stdout.includes('failed at the merge base, pass at the head') &&
+      passing.stdout.includes('the key this repository pins'),
+    'locked again with --allow src/**, it passes in strict mode: pinned key, every criterion tested, fail-before proof held',
+    `${relocked.stdout}${passing.stdout}${passing.stderr}`,
+  );
+  rmSync(join(repo, 'test/smoke.test.js'));
+  commit('drop the smoke test after locking');
+  const dropTest = specCheck('--scope', 'warn');
+  ok(
+    dropTest.status === 1 && dropTest.stdout.includes('an existing test was removed'),
+    'and fails it in every mode once the PR deletes an existing test',
+    `${dropTest.stdout}${dropTest.stderr}`,
+  );
 
   // ---- undo
   const remove = spawnSync('npx', ['tsx', join(ROOT, 'scripts', 'connect.ts'), repo, '--remove'], {

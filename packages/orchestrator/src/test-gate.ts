@@ -255,7 +255,7 @@ function isAncestor(repoDir: string, ancestor: string, descendant: string): bool
   );
 }
 
-interface ScopeInput {
+export interface ScopeInput {
   readonly start: string;
   readonly head: string;
   readonly tests: readonly TestRef[];
@@ -431,7 +431,7 @@ interface ProofInput {
   readonly timeoutMs: number;
 }
 
-interface CommandResult {
+export interface CommandResult {
   readonly exitCode: number | null;
   readonly output: string;
 }
@@ -454,6 +454,20 @@ function runShell(command: string, cwd: string, timeoutMs: number, commit: strin
         ? `\n[test gate] the command was killed by ${result.signal}`
         : '';
   return { exitCode: killed ? null : result.status, output: `${output}${note}` };
+}
+
+/** Runs only the named test files at the current checkout, through the file command. */
+export function runNamedTests(
+  repoDir: string,
+  tests: readonly TestRef[],
+  fileCommand: string,
+  timeoutMs: number,
+  commit: string,
+): CommandResult & { readonly command: string } {
+  const files = [...new Set(tests.map((t) => testFileOf(t.testRef)))];
+  const command = fileCommand.split('{files}').join(files.map(shellQuote).join(' '));
+  const result = runShell(command, repoDir, timeoutMs, commit);
+  return { ...result, output: tail(result.output), command };
 }
 
 /**

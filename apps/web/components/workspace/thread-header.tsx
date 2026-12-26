@@ -8,6 +8,16 @@ export function evidenceHref(specId: string): string {
   return `/api/specs/${encodeURIComponent(specId)}/evidence`;
 }
 
+/** The signed spec lock's route, committed so CI can check pull requests against it. */
+export function lockHref(specId: string): string {
+  return `/api/specs/${encodeURIComponent(specId)}/lock`;
+}
+
+/** A lock exists once the tasks are approved: from release for implementation on. */
+export function canLock(status: SpecState): boolean {
+  return status === 'READY_FOR_IMPLEMENTATION' || status === 'IMPLEMENTING' || status === 'DONE';
+}
+
 /** The name the bundle is saved under. */
 export function evidenceFile(specId: string): string {
   return `agentforge-evidence-${specId}.json`;
@@ -133,6 +143,17 @@ export function ThreadHeader({
                 <ToolIcon name="download" />
                 Download evidence
               </a>
+              {canLock(status) && (
+                <a
+                  className="tool tool--download"
+                  href={lockHref(specId)}
+                  download={`${specId}.lock.json`}
+                  title="Commit at .agentforge/specs/ so CI checks pull requests against this spec"
+                >
+                  <ToolIcon name="download" />
+                  Spec lock
+                </a>
+              )}
             </nav>
           </div>
         </div>
