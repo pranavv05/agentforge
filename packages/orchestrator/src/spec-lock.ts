@@ -76,7 +76,7 @@ function approvedContent<T extends z.ZodType>(
  * Only runs that allowed a completion: green suite, fail-before proof held, scope not
  * blocked, no secrets. The same rule as the trace view, so the lock and the screen agree.
  */
-function gateTests(db: Db, specId: string): SpecLockTest[] {
+export function gateTests(db: Db, specId: string): SpecLockTest[] {
   const byCriterion = new Map<string, SpecLockTest>();
   for (const run of listTestRuns(db, specId)) {
     const allowed =

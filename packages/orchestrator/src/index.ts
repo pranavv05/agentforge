@@ -165,3 +165,19 @@ export {
   type LockVerdict,
 } from './spec-lock-sign.ts';
 export { checkPullRequest, renderSpecCheck, type SpecCheckOptions } from './spec-check.ts';
+
+export {
+  DRIFT_STATUSES,
+  DriftFindingSchema,
+  checkDrift,
+  driftInputFromDb,
+  driftInputFromLock,
+  latestDriftCheck,
+  recordDriftCheck,
+  renderDrift,
+  type DriftCheckRow,
+  type DriftFinding,
+  type DriftInput,
+  type DriftReport,
+  type DriftStatus,
+} from './drift.ts';

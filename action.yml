@@ -8,6 +8,12 @@ branding:
   color: green
 
 inputs:
+  mode:
+    description: >-
+      `check` (default) judges a pull request against its spec. `drift` re-checks every
+      locked spec against the current commit, for runs on main after a merge or on a schedule.
+    required: false
+    default: 'check'
   base:
     description: Branch the pull request merges into. Defaults to the PR's base branch.
     required: false
@@ -72,13 +78,20 @@ runs:
         AF_SPEC: ${{ inputs.spec }}
         AF_TRUSTED_KEY: ${{ inputs.trusted-key }}
         AF_REPO: ${{ inputs.repo }}
+        AF_MODE: ${{ inputs.mode }}
       run: |
         set -euo pipefail
+        repo="${AF_REPO:-${GITHUB_WORKSPACE:-$PWD}}"
+        if [ "$AF_MODE" = "drift" ]; then
+          args=(--repo "$repo")
+          if [ -n "$AF_TEST_COMMAND" ]; then args+=(--test-command "$AF_TEST_COMMAND"); fi
+          cd "$AF_ACTION"
+          exec npx --no-install tsx scripts/spec-drift.ts "${args[@]}"
+        fi
         if [ -z "$AF_BASE" ]; then
           echo "spec check: no base branch. Run on pull_request, or set the base input." >&2
           exit 2
         fi
-        repo="${AF_REPO:-${GITHUB_WORKSPACE:-$PWD}}"
         git -C "$repo" fetch --no-tags --quiet origin "$AF_BASE"
         args=(--repo "$repo" --base FETCH_HEAD --scope "$AF_SCOPE")
         if [ -n "$AF_TEST_COMMAND" ]; then args+=(--test-command "$AF_TEST_COMMAND"); fi

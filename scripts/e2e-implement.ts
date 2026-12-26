@@ -424,6 +424,63 @@ async function main(): Promise<void> {
     `${dropTest.stdout}${dropTest.stderr}`,
   );
 
+  // ---- drift watch: the merged spec still holds, until a later commit removes its proof
+  const drift = (...extra: string[]) =>
+    spawnSync(
+      'npx',
+      [
+        'tsx',
+        join(ROOT, 'scripts', 'spec-drift.ts'),
+        '--repo',
+        repo,
+        '--test-command',
+        'npm test',
+        ...extra,
+      ],
+      {
+        cwd: ROOT,
+        encoding: 'utf8',
+        env: { ...process.env, SDD_DB_PATH: dbPath, GITHUB_STEP_SUMMARY: '' },
+      },
+    );
+  write(
+    'test/smoke.test.js',
+    "require('node:test')('loads', () => { require('../src/series.js'); });\n",
+  );
+  commit('restore the smoke test');
+  const fresh = drift('--spec', specId);
+  ok(
+    fresh.status === 0 && fresh.stdout.includes('every spec still holds'),
+    'npm run spec:drift reads the spec as still true, from the database, and records it',
+    `${fresh.stdout}${fresh.stderr}`,
+  );
+  const fromLock = drift();
+  ok(
+    fromLock.status === 0 && fromLock.stdout.includes('every spec still holds'),
+    'and from the committed lock alone, as CI would after a merge',
+    `${fromLock.stdout}${fromLock.stderr}`,
+  );
+  rmSync(join(repo, 'test/format.test.js'));
+  commit('a later change deletes the test that proved AC-001 for TASK-002');
+  const stale = drift('--spec', specId);
+  const recorded = (() => {
+    const d = createDb(dbPath);
+    const rows = d.$client
+      .prepare<[string], { status: string }>(
+        'SELECT status FROM drift_checks WHERE spec_id = ? ORDER BY created_at',
+      )
+      .all(specId);
+    d.$client.close();
+    return rows.map((r) => r.status);
+  })();
+  ok(
+    stale.status === 1 &&
+      stale.stdout.includes('test/format.test.js: the test that proved AC-001 is gone') &&
+      recorded.join(',') === 'fresh,stale',
+    'after a later commit deletes a proving test, it reports the spec stale, names the test, and keeps both verdicts',
+    `${stale.stdout}${stale.stderr}${recorded.join(',')}`,
+  );
+
   // ---- undo
   const remove = spawnSync('npx', ['tsx', join(ROOT, 'scripts', 'connect.ts'), repo, '--remove'], {
     cwd: ROOT,
