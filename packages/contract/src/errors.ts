@@ -17,10 +17,15 @@ export const ERROR_CODES = [
    * Added when authentication stopped being a stub. It is deliberately not folded into
    * `VALIDATION_FAILED`: a missing session is not a malformed request, and conflating
    * them would have a client retry with corrected input when what it needs is to sign
-   * in. There is no matching `FORBIDDEN` because authorisation is not decided here —
-   * the transition table's only identity rule is `actor.type === 'human'`.
+   * in.
    */
   'UNAUTHENTICATED',
+  /**
+   * Signed in, but this account's team role does not allow the action: a viewer trying
+   * to approve, or a reviewer trying to change who is on the team. Separate from
+   * `UNAUTHENTICATED` because signing in again will not help; an owner has to act.
+   */
+  'FORBIDDEN',
   /** The requested state move is not in the transition table. */
   'ILLEGAL_TRANSITION',
   /** `expectedVersion` did not match: another writer got there first. */
@@ -55,6 +60,7 @@ export const ErrorCodeSchema = z.enum(ERROR_CODES);
 export const ERROR_STATUS: Record<ErrorCode, number> = {
   VALIDATION_FAILED: 400,
   UNAUTHENTICATED: 401,
+  FORBIDDEN: 403,
   ILLEGAL_TRANSITION: 409,
   VERSION_CONFLICT: 409,
   HASH_MISMATCH: 409,
@@ -156,6 +162,13 @@ export class TransitionError extends AgentForgeError {
 export class UnauthenticatedError extends AgentForgeError {
   constructor(message = 'this request needs a signed-in user') {
     super('UNAUTHENTICATED', message, {});
+  }
+}
+
+/** Signed in, but the account's team role does not allow this action. */
+export class ForbiddenError extends AgentForgeError {
+  constructor(message: string, details?: unknown) {
+    super('FORBIDDEN', message, details === undefined ? {} : { details });
   }
 }
 

@@ -205,6 +205,8 @@ describe('allowed pairs succeed when their guards are satisfied', () => {
       // because reaching them legitimately requires recording a decision first.
       r.to !== 'REQ_APPROVED' &&
       r.to !== 'DESIGN_APPROVED' &&
+      // Releasing for implementation is the tasks approval: its guard counts approvers.
+      !(r.from === 'TASKS_GENERATED' && r.to === 'READY_FOR_IMPLEMENTATION') &&
       !(r.from === 'REQ_AWAITING_APPROVAL' && r.to === 'REQ_DRAFTING') &&
       !(r.from === 'DESIGN_AWAITING_APPROVAL' && r.to === 'DESIGN_DRAFTING'),
   );

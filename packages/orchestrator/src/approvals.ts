@@ -9,10 +9,10 @@ import {
 } from '@agentforge/contract';
 import { type Db, schema } from '@agentforge/db';
 import { and, desc, eq } from 'drizzle-orm';
-import { headArtifact } from './guards.ts';
+import { distinctApprovers, headArtifact } from './guards.ts';
 import { newId } from './ids.ts';
 import { newCorrelationId, runLogger } from './logger.ts';
-import { requireSpec, transitionInTx } from './transition.ts';
+import { appendAudit, requireSpec, transitionInTx } from './transition.ts';
 import type { Actor } from './types.ts';
 
 /**
@@ -42,6 +42,11 @@ export interface DecideArtifactInput {
 
 export interface DecideArtifactResult {
   readonly approvalId: string;
+  /**
+   * Approvals still needed before the spec moves on. 0 once it has moved; above 0 when
+   * the spec needs more than one approver and this was not the last.
+   */
+  readonly approvalsNeeded: number;
   readonly spec: typeof schema.specs.$inferSelect;
   readonly correlationId: string;
 }
@@ -136,6 +141,25 @@ export function decideArtifact(db: Db, input: DecideArtifactInput): DecideArtifa
         );
       }
 
+      // One person, one approval. A second click by the same reviewer would otherwise
+      // look like progress toward a two-person rule while adding nothing to it.
+      if (input.decision === 'approve') {
+        const already = distinctApprovers(tx, spec.id, input.kind, head.id);
+        if (already.includes(input.actor.id)) {
+          throw new TransitionError(
+            'PRECONDITION_FAILED',
+            `you have already approved this ${input.kind} version; it needs ` +
+              `${String(spec.requiredApprovals - already.length)} more approver(s), and they must be someone else`,
+            {
+              spec_id: spec.id,
+              kind: input.kind,
+              required_approvals: spec.requiredApprovals,
+              approvers: already,
+            },
+          );
+        }
+      }
+
       const approvalId = newId('apr');
       tx.insert(schema.approvals)
         .values({
@@ -150,6 +174,36 @@ export function decideArtifact(db: Db, input: DecideArtifactInput): DecideArtifa
           createdAt: new Date().toISOString(),
         })
         .run();
+
+      // Not the last approver yet: record it, write it to the audit log as progress, and
+      // leave the spec where it is. The spec version does not move, so the next reviewer's
+      // expected_version still holds.
+      if (input.decision === 'approve') {
+        const approvers = distinctApprovers(tx, spec.id, input.kind, head.id);
+        const needed = spec.requiredApprovals - approvers.length;
+        if (needed > 0) {
+          appendAudit(tx, {
+            specId: spec.id,
+            fromState: spec.status,
+            toState: spec.status,
+            actor: input.actor,
+            reason:
+              `${input.kind} approval ${String(approvers.length)} of ${String(spec.requiredApprovals)} ` +
+              `at ${head.contentHash.slice(0, 12)}`,
+            payload: {
+              decision: input.decision,
+              artifact_kind: input.kind,
+              artifact_version: head.version,
+              content_hash: head.contentHash,
+              approval_id: approvalId,
+              approvals: approvers.length,
+              required_approvals: spec.requiredApprovals,
+            },
+            correlationId,
+          });
+          return { approvalId, approvalsNeeded: needed, spec, correlationId };
+        }
+      }
 
       // The approval row must exist before the transition runs: the
       // `*_approved_and_unchanged` guard reads it.
@@ -173,7 +227,7 @@ export function decideArtifact(db: Db, input: DecideArtifactInput): DecideArtifa
         correlationId,
       });
 
-      return { approvalId, spec: transitioned.spec, correlationId };
+      return { approvalId, approvalsNeeded: 0, spec: transitioned.spec, correlationId };
     },
     { behavior: 'immediate' },
   );
@@ -212,4 +266,25 @@ export function latestApproval(
     .orderBy(desc(schema.approvals.createdAt), desc(schema.approvals.id))
     .limit(1)
     .all()[0];
+}
+
+/** Who has approved the current version of one artifact, and how many more it needs. */
+export interface ApprovalProgress {
+  readonly kind: ArtifactKind;
+  readonly artifactVersionId: string | null;
+  readonly required: number;
+  readonly approvers: readonly string[];
+}
+
+export function approvalProgress(db: Db, specId: string, kind: ArtifactKind): ApprovalProgress {
+  return db.transaction((tx) => {
+    const spec = requireSpec(tx, specId);
+    const head = headArtifact(tx, specId, kind);
+    return {
+      kind,
+      artifactVersionId: head?.id ?? null,
+      required: spec.requiredApprovals,
+      approvers: head === undefined ? [] : distinctApprovers(tx, specId, kind, head.id),
+    };
+  });
 }

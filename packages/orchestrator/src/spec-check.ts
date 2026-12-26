@@ -59,6 +59,12 @@ export interface SpecCheckOptions {
   readonly trustedKeyId?: string | null;
   /** Also require the named tests to fail at the merge base. */
   readonly proof?: boolean;
+  /**
+   * The fewest different approvers the repository accepts per artifact, pinned outside
+   * the PR. A lock exported from a one-approver server then fails here, so a team can
+   * insist on two-person review even if someone runs a laxer AgentForge.
+   */
+  readonly minApprovals?: number;
   readonly timeoutMs?: number;
 }
 
@@ -351,11 +357,23 @@ export function checkPullRequest(options: SpecCheckOptions): SpecCheckReport {
     status: 'pass',
     detail: `signed by key ${lock.key_id}`,
   });
+  const lockRequired = lock.required_approvals ?? 1;
+  const needed = Math.max(lockRequired, options.minApprovals ?? 1);
+  const short = (['requirements', 'design', 'tasks'] as const).filter(
+    (kind) =>
+      new Set(lock.approvals.filter((a) => a.kind === kind).map((a) => a.actor)).size < needed,
+  );
   checks.push({
     id: 'approvals',
     title: 'Approvals',
-    status: 'pass',
-    detail: 'requirements, design and tasks each approved at the content in the lock',
+    status: short.length === 0 ? 'pass' : 'fail',
+    detail:
+      short.length === 0
+        ? needed === 1
+          ? 'requirements, design and tasks each approved at the content in the lock'
+          : `requirements, design and tasks each approved by ${String(needed)} different people`
+        : `${short.join(', ')} approved by fewer than ${String(needed)} different people` +
+          (needed > lockRequired ? ' (this repository requires more than the lock recorded)' : ''),
     items: lock.approvals.map(
       (a) =>
         `${a.kind} v${String(lock.artifacts[a.kind].version)}: ${a.actor}, ${a.approved_at.slice(0, 10)}`,

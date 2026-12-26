@@ -41,6 +41,12 @@ inputs:
       the base branch, or the first one committed.
     required: false
     default: ''
+  min-approvals:
+    description: >-
+      Fewest different people who must have approved each artifact (1 to 5). Set it to 2 to
+      insist on two-person review even if the lock came from a one-approver server.
+    required: false
+    default: '1'
   repo:
     description: Path of the repository to check. Defaults to the workspace.
     required: false
@@ -77,6 +83,7 @@ runs:
         AF_ALLOW_PARTIAL: ${{ inputs.allow-partial }}
         AF_SPEC: ${{ inputs.spec }}
         AF_TRUSTED_KEY: ${{ inputs.trusted-key }}
+        AF_MIN_APPROVALS: ${{ inputs.min-approvals }}
         AF_REPO: ${{ inputs.repo }}
         AF_MODE: ${{ inputs.mode }}
       run: |
@@ -99,5 +106,6 @@ runs:
         if [ "$AF_ALLOW_PARTIAL" = "true" ]; then args+=(--allow-partial); fi
         if [ -n "$AF_SPEC" ]; then args+=(--spec "$AF_SPEC"); fi
         if [ -n "$AF_TRUSTED_KEY" ]; then args+=(--trusted-key "$AF_TRUSTED_KEY"); fi
+        if [ -n "$AF_MIN_APPROVALS" ]; then args+=(--min-approvals "$AF_MIN_APPROVALS"); fi
         cd "$AF_ACTION"
         npx --no-install tsx scripts/spec-check.ts "${args[@]}"

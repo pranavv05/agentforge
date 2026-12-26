@@ -3,6 +3,7 @@ import {
   CreateSpecResponseSchema,
   ListSpecsQuerySchema,
   ListSpecsResponseSchema,
+  requiredApprovalsFromEnv,
 } from '@agentforge/contract';
 import { getDb } from '@agentforge/db';
 import { createSpec, listSpecs } from '@agentforge/orchestrator';
@@ -29,6 +30,9 @@ export function POST(request: Request): Promise<Response> {
         ...body,
         actor,
         correlationId,
+        // Copied onto the spec now, so a later change to the setting never moves the
+        // goalposts for a spec already under review.
+        requiredApprovals: requiredApprovalsFromEnv(process.env),
       });
 
       return CreateSpecResponseSchema.parse({ spec: presentSpec(spec) });

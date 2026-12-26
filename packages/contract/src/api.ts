@@ -19,6 +19,7 @@ import {
 import { ContextBundleSchema } from './evidence.ts';
 import { ComplianceCoverageSchema, CompliancePackSchema } from './compliance.ts';
 import { EntityIdSchema, TaskIdSchema } from './ids.ts';
+import { TEAM_ROLES } from './roles.ts';
 
 /**
  * The frozen HTTP contract.
@@ -229,6 +230,8 @@ export type DecideArtifactRequest = z.infer<typeof DecideArtifactRequestSchema>;
 export const DecideArtifactResponseSchema = z.strictObject({
   spec: SpecSchema,
   approval: ApprovalSchema,
+  /** Different approvers still needed; 0 once the spec has moved on. */
+  approvals_needed: z.number().int().nonnegative(),
 });
 
 // --------------------------------------------------------------------------
@@ -487,6 +490,34 @@ export const StreamEventSchema = z.discriminatedUnion('type', [
 export type StreamEvent = z.infer<typeof StreamEventSchema>;
 
 // --------------------------------------------------------------------------
+// Team
+// --------------------------------------------------------------------------
+
+export const TeamMemberSchema = z.strictObject({
+  id: z.string().min(1),
+  name: z.string(),
+  email: z.string().min(1),
+  role: z.enum(TEAM_ROLES),
+  joined_at: z.iso.datetime(),
+});
+
+export type TeamMember = z.infer<typeof TeamMemberSchema>;
+
+export const GetTeamResponseSchema = z.strictObject({
+  members: z.array(TeamMemberSchema),
+  /** The signed-in person's own user id, so a screen can mark "you". */
+  you: z.string().min(1),
+  /** Different approvers a new spec needs on this server. */
+  required_approvals: z.number().int().min(1).max(5),
+  /** How a new person gets in: `invite` (the default) or `open` (as a viewer). */
+  sign_up: z.enum(['invite', 'open']),
+});
+
+export const SetMemberRoleRequestSchema = z.strictObject({ role: z.enum(TEAM_ROLES) });
+export const SetMemberRoleResponseSchema = z.strictObject({ member: TeamMemberSchema });
+export const RemoveMemberResponseSchema = z.strictObject({ removed: z.string().min(1) });
+
+// --------------------------------------------------------------------------
 // Route manifest
 // --------------------------------------------------------------------------
 
@@ -518,6 +549,9 @@ export const ROUTES = {
   getSpecLock: { method: 'GET', path: '/api/specs/:id/lock' },
   getDrift: { method: 'GET', path: '/api/specs/:id/drift' },
   getOverview: { method: 'GET', path: '/api/overview' },
+  getTeam: { method: 'GET', path: '/api/team' },
+  setMemberRole: { method: 'POST', path: '/api/team/:userId/role' },
+  removeMember: { method: 'POST', path: '/api/team/:userId/remove' },
   getCompliancePack: { method: 'GET', path: '/api/compliance/pack' },
   getComplianceTrace: { method: 'GET', path: '/api/specs/:id/compliance/trace' },
   stream: { method: 'GET', path: '/api/specs/:id/stream' },

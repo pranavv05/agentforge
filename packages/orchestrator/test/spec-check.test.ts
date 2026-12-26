@@ -197,6 +197,17 @@ describe('checking a pull request', () => {
     expect(renderSpecCheck(report)).toContain('AgentForge spec check: passed');
   });
 
+  it('fails a one-approver lock when the repository pins two approvers', () => {
+    prWithFeature(approvedSpec());
+    expect(status(check(), 'approvals')).toBe('pass');
+    const strict = check({ minApprovals: 2 });
+    expect(strict.passed).toBe(false);
+    expect(status(strict, 'approvals')).toBe('fail');
+    expect(strict.checks.find((c) => c.id === 'approvals')?.detail).toMatch(
+      /requires more than the lock recorded/,
+    );
+  });
+
   it('fails a PR that changes a file no task cites', () => {
     prWithFeature(approvedSpec());
     write('src/existing.mjs', 'export const old = 2;\n');

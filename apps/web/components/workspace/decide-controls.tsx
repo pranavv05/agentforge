@@ -62,17 +62,31 @@ export function DecideControls({
   kind,
   contentHash,
   expectedVersion,
+  required = 1,
+  approvers = [],
+  you = null,
+  canApprove = true,
 }: {
   specId: string;
   kind: 'context' | 'requirements' | 'design' | 'tasks';
   contentHash: string;
   expectedVersion: number;
+  /** Different people this spec needs to approve each document. */
+  required?: number;
+  /** Who has already approved this exact version. */
+  approvers?: readonly string[];
+  /** The signed-in person's email, the id their decisions are recorded under. */
+  you?: string | null;
+  /** False for a viewer: they see why, and no controls the server would refuse. */
+  canApprove?: boolean;
 }) {
   const router = useRouter();
   const commentId = useId();
   const hashNoteId = useId();
 
-  const [decision, setDecision] = useState<ApprovalDecision>('approve');
+  const youApproved = you !== null && approvers.includes(you);
+  const offered = youApproved ? DECISIONS.filter((d) => d.value !== 'approve') : DECISIONS;
+  const [decision, setDecision] = useState<ApprovalDecision>(offered[0]?.value ?? 'approve');
   const [comment, setComment] = useState('');
   const [error, setError] = useState<ErrorExplanation | null>(null);
   const [pending, setPending] = useState(false);
@@ -89,7 +103,7 @@ export function DecideControls({
     setPending(true);
 
     try {
-      await client.decideArtifact(specId, kind, {
+      const result = await client.decideArtifact(specId, kind, {
         content_hash: contentHash,
         decision,
         comment: comment.trim().length === 0 ? null : comment.trim(),
@@ -99,9 +113,11 @@ export function DecideControls({
       router.refresh();
       router.push(`/workspace/${specId}`);
       announce(
-        decision === 'approve'
-          ? 'Approved. The decision is recorded against this content hash.'
-          : 'Changes requested. The agent will redraft.',
+        decision !== 'approve'
+          ? 'Changes requested. The agent will redraft.'
+          : result.approvals_needed > 0
+            ? `Approved. ${String(result.approvals_needed)} more approver(s) needed before it moves on.`
+            : 'Approved. The decision is recorded against this content hash.',
       );
       // The control that had focus is about to unmount; without this focus falls to the
       // top of the page.
@@ -112,10 +128,32 @@ export function DecideControls({
     }
   }
 
+  const progress =
+    required > 1 ? (
+      <p className="decide__progress">
+        Approvals: {approvers.length} of {required}
+        {approvers.length > 0 && <> ({approvers.join(', ')})</>}.
+        {youApproved && ' You approved this version; the rest must come from someone else.'}
+      </p>
+    ) : null;
+
+  if (!canApprove) {
+    return (
+      <section className="decide" aria-label="Record a decision">
+        {progress}
+        <p className="decide__readonly">
+          You’re a viewer, so you can read this but not approve it. An owner can change your role on
+          the <a href="/team">Team page</a>.
+        </p>
+      </section>
+    );
+  }
+
   return (
     <section className="decide" aria-label="Record a decision">
+      {progress}
       <div className="decide__row" role="group" aria-label="Decision">
-        {DECISIONS.map((item) => (
+        {offered.map((item) => (
           <button
             className={`decide__opt decide__opt--${item.tone}${decision === item.value ? ' is-on' : ''}`}
             key={item.value}

@@ -6,6 +6,7 @@ import { getDb } from '@agentforge/db';
 import { listSpecs } from '@agentforge/orchestrator';
 import { isAwaitingHuman } from '@agentforge/contract';
 import { getAuth } from '@/lib/auth';
+import { roleOf } from '@/lib/actor';
 import { Shell } from '@/components/workspace/shell';
 import { Announcer } from '@/components/workspace/announcer';
 import './workspace.css';
@@ -46,7 +47,8 @@ export default async function WorkspaceLayout({ children }: { children: ReactNod
     offset: 0,
   });
 
-  const role = (session.user as { role?: unknown }).role;
+  // From the user table, not the session: a role change applies on the next page load.
+  const role = roleOf(session.user.id);
 
   return (
     <>
@@ -75,7 +77,7 @@ export default async function WorkspaceLayout({ children }: { children: ReactNod
           }))}
           user={{
             name: session.user.name,
-            role: typeof role === 'string' && role.length > 0 ? role : 'reviewer',
+            role,
           }}
         >
           {children}

@@ -158,6 +158,15 @@ code, not on message text, and every error response includes a correlation id.
   before design drafting).
 - **Approvals bind to bytes.** An approval records the artifact version id and its content
   hash. A stale hash returns `409 HASH_MISMATCH` with no state change and no audit row.
+- **Roles decide who may act.** Every account is an `owner`, `reviewer` or `viewer`. The
+  first account is the owner; invited addresses join as reviewers; open sign-up joins as a
+  viewer, who can read everything and change nothing. The role is read from the database on
+  every request, so a change on `/team` applies on the next click. Writes default to
+  needing `write` by HTTP method, so a new route is safe without anyone remembering.
+- **Two-person approval.** With `SDD_REQUIRED_APPROVALS=2`, a document moves on only when
+  two different people approve the same version. The count is a transition guard, not a
+  check in one route, so no caller of `transition()` can release a spec on one person's
+  word. A redraft starts the count again, and the spec lock lists every approver.
 - **History cannot be rewritten.** Database triggers refuse any `UPDATE` on the audit log
   and approvals, and refuse `DELETE` while the parent spec exists. Direct SQL hits the same
   triggers.
@@ -234,7 +243,7 @@ The check fails the pull request when:
 | Linked to an approved spec | no lock is committed, or several are and no commit carries `AgentForge-Spec: <id>`               |
 | Signing key                | the PR replaces `.agentforge/signing-key.pub`, or the key is not the pinned `trusted-key`        |
 | Lock signature             | the lock was edited after export, or signed by another key                                       |
-| Approvals                  | a document's content does not hash to the hash its approval bound to                             |
+| Approvals                  | a document's content does not hash to the hash its approval bound to, or fewer people approved it than the lock or `min-approvals` requires |
 | Scope                      | an existing file no task cites is changed (`--scope warn` reports instead), or a test is deleted |
 | Every criterion has a test | a criterion has no gate-passed test, or its test file is missing (`--allow-partial` warns)       |
 | Named tests pass           | the named tests fail at the head; with `--proof`, also when they pass at the merge base          |
@@ -246,7 +255,8 @@ The verdict goes to the job summary as a table.
 **Hardening.** A pull request runs its own copy of the workflow, so three settings close
 what the check cannot close alone: pin the key id `spec:lock` prints as a repository
 variable passed to `trusted-key` (without a pin, the first committed key is trusted on first
-use, with a warning); make the check a required status; and put `.agentforge/` and
+use, with a warning); set `min-approvals: 2` if the team insists on two-person review; make
+the check a required status; and put `.agentforge/` and
 `.github/workflows/` under CODEOWNERS. The check also warns when a PR edits the workflow that
 runs it.
 
@@ -450,8 +460,9 @@ Set in `.env` (see `.env.example`).
 | `SDD_MCP_TOKEN`                                           | Turns on `/api/mcp`; bearer token, 32+ characters                          |
 | `SDD_MCP_REPOS`                                           | Repositories `/api/mcp` may run the test gate in, comma-separated          |
 | `SDD_REPO_ROOTS`                                          | Folders a brownfield spec's repo may live in, comma-separated (default: home, temp and the folder holding this checkout; hidden folders never) |
-| `SDD_ALLOWED_EMAILS`                                      | Who may sign up after the first account: addresses or `@domain` entries     |
-| `SDD_SIGNUP`                                              | `open` to allow anyone to sign up (demos, the e2e suite); unset is invite-only |
+| `SDD_ALLOWED_EMAILS`                                      | Who may sign up as a reviewer after the first account: addresses or `@domain` entries |
+| `SDD_SIGNUP`                                              | `open` to let anyone sign up as a viewer; unset is invite-only              |
+| `SDD_REQUIRED_APPROVALS`                                  | Different people who must approve each document, 1 to 5 (default 1)         |
 | `SDD_SCOPE_MODE`                                          | `warn` (default) records out-of-scope files; `strict` refuses them         |
 | `SDD_RUN_COST_CAP_USD`                                    | hard spend ceiling per spec run; exceeding it aborts with `BUDGET_EXCEEDED` |
 | `SDD_MODEL_CONTEXT`, `_REQUIREMENTS`, `_DESIGN`, `_TASKS` | model per stage                                                            |

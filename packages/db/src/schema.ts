@@ -52,6 +52,8 @@ export const specs = sqliteTable(
     repoPath: text('repo_path'),
     status: text('status', { enum: enumList(SPEC_STATES) }).notNull(),
     version: integer('version').notNull().default(0),
+    /** Different people who must approve each artifact; fixed at creation. */
+    requiredApprovals: integer('required_approvals').notNull().default(1),
     createdBy: text('created_by').notNull(),
     createdAt: text('created_at').notNull(),
     updatedAt: text('updated_at').notNull(),
@@ -391,7 +393,7 @@ export const user = sqliteTable('user', {
   image: text('image'),
   createdAt: integer('createdAt', { mode: 'timestamp_ms' }).notNull(),
   updatedAt: integer('updatedAt', { mode: 'timestamp_ms' }).notNull(),
-  /** Display only; not an authorisation gate. */
+  /** Team role: owner, reviewer or viewer. Set by the server, never by the client. */
   role: text('role'),
 });
 
