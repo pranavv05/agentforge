@@ -45,6 +45,34 @@ generation step alone does not give you:
 
 ## Quick start
 
+### With Docker (one command)
+
+```bash
+git clone https://github.com/pranavv05/agentforge && cd agentforge
+docker compose up -d     # http://localhost:3000; the first account you create is the owner
+```
+
+Everything the server keeps (the database, a generated session secret and the spec-lock
+signing key) lives in the `agentforge-data` volume, so upgrades and restarts keep your specs
+and sessions. Put the repositories specs should read under `./repos`: that is the only
+folder a spec may point at. Add `ANTHROPIC_API_KEY` (or `OPENROUTER_API_KEY`) to let the
+agents draft, and `SDD_ALLOWED_EMAILS` to invite teammates as reviewers.
+
+Repository commands run in the same image:
+
+```bash
+docker compose run --rm agentforge spec:lock -- <spec id> --repo /repos/your-app
+```
+
+**Demo mode.** `AGENTFORGE_DEMO=1` seeds three sample specs on first start and lets anyone
+sign up as a viewer, who can read every spec, trace and audit entry and change nothing.
+That makes a demo server safe to share. Open it over HTTPS for anything but localhost:
+sessions use secure cookies whenever `BETTER_AUTH_URL` starts with `https://`.
+
+`bash scripts/docker-smoke.sh` checks a built image the way a new user would; CI runs it.
+
+### From source
+
 Requires Node 22 or newer (developed on Node 24) and git.
 
 ```bash
@@ -462,6 +490,7 @@ Set in `.env` (see `.env.example`).
 | `SDD_REPO_ROOTS`                                          | Folders a brownfield spec's repo may live in, comma-separated (default: home, temp and the folder holding this checkout; hidden folders never) |
 | `SDD_ALLOWED_EMAILS`                                      | Who may sign up as a reviewer after the first account: addresses or `@domain` entries |
 | `SDD_SIGNUP`                                              | `open` to let anyone sign up as a viewer; unset is invite-only              |
+| `AGENTFORGE_DEMO`                                         | Docker only: `1` seeds sample specs and opens sign-up to viewers            |
 | `SDD_REQUIRED_APPROVALS`                                  | Different people who must approve each document, 1 to 5 (default 1)         |
 | `SDD_SCOPE_MODE`                                          | `warn` (default) records out-of-scope files; `strict` refuses them         |
 | `SDD_RUN_COST_CAP_USD`                                    | hard spend ceiling per spec run; exceeding it aborts with `BUDGET_EXCEEDED` |

@@ -1,0 +1,31 @@
+# AgentForge, self-hosted:
+#
+#   docker compose up -d
+#   open http://localhost:3000   (the first account you create is the owner)
+#
+# Put the repositories you want specs to read under ./repos, or change the mount.
+services:
+  agentforge:
+    build: .
+    image: agentforge:local
+    init: true
+    ports:
+      - '3000:3000'
+    volumes:
+      - agentforge-data:/data
+      - ./repos:/repos
+    environment:
+      # Who may sign up after the owner, and as reviewers. Leave unset for invite-only.
+      SDD_ALLOWED_EMAILS: ${SDD_ALLOWED_EMAILS:-}
+      # 2 for two-person approval.
+      SDD_REQUIRED_APPROVALS: ${SDD_REQUIRED_APPROVALS:-1}
+      # Set to the address people open, when it is not localhost.
+      BETTER_AUTH_URL: ${BETTER_AUTH_URL:-http://localhost:3000}
+      # 1: sample specs on first start, and anyone may sign up as a read-only viewer.
+      AGENTFORGE_DEMO: ${AGENTFORGE_DEMO:-}
+      # For drafting with Claude. Without it the server runs, but agents cannot draft.
+      ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
+    restart: unless-stopped
+
+volumes:
+  agentforge-data:
