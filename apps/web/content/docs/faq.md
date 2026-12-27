@@ -19,7 +19,28 @@ a Node walk that still honours `.gitignore` for non-checkouts. Getting that wron
 a file like `secret.env` ends up in a prompt.
 
 All file tools are confined to the repository root: traversal, absolute paths and
-symlinks pointing outside it are refused.
+symlinks pointing outside it are refused. A repository must also sit inside a folder the
+server allows (`SDD_REPO_ROOTS`; `/repos` in Docker), so a spec cannot point at the
+server's own files.
+
+## Is it safe to host for other people?
+
+Yes, with the CI gate. Link each spec to its GitHub repository and set `SDD_GATE=ci`: the
+server then never runs a test command, and task completions are verified by your own
+GitHub Actions. Roles keep strangers away from the approval gate, and open sign-up only
+ever creates viewers. See [Hosting and the CI gate](/docs/hosting).
+
+## Which coding agents does it work with?
+
+Claude Code, Cursor, GitHub Copilot, Codex and Gemini CLI. `npm run connect -- <repo>
+--agent all` writes each one's MCP and hook configuration, and the edit guard refuses
+file edits in each until a task is claimed.
+
+## How do I know the gate actually holds?
+
+Run `npm run bench`. It tries 16 ways a coding agent can fake finished work against the
+real checks and reports which were blocked; all 16 are, and the three honest controls
+pass. It runs in CI on every commit. See [Benchmark](/docs/benchmark).
 
 ## Do I need an API key?
 
@@ -84,3 +105,7 @@ the task.
   arm per commit would measure the system as used, but costs money per run and varies
   between runs, so the deterministic figures are the ones with a spread behind them.
 - Two fixture repositories were used where three were planned.
+- The benchmark shows the checks hold when a cheat is attempted, not how often a model
+  attempts one. Measuring that needs paid model runs.
+- The CI gate trusts the repository's CI: someone who can edit the workflow can fake a
+  pass, so make it a required workflow under CODEOWNERS.

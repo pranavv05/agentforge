@@ -1,5 +1,27 @@
 # Changelog
 
+## December 2026
+
+### Ready for other people
+
+- **Teams and roles.** Owners, reviewers and viewers. Invited addresses review, open
+  sign-up only reads, and owners manage the team on the Team page.
+- **Two-person approval.** `SDD_REQUIRED_APPROVALS=2` makes each document wait for two
+  different people. The count is part of the state machine, and the spec lock lists every
+  approver.
+- **One-command install.** `docker compose up -d`, with the database, a generated session
+  secret and the signing key in one volume. Demo mode seeds sample specs for read-only
+  visitors.
+- **The CI gate.** Link a spec to its GitHub repository and task completions are verified
+  by that repository's own GitHub Actions, proven by GitHub's OIDC token. A hosted server
+  never runs your code.
+- **Any coding agent.** `npm run connect -- --agent all` sets up Claude Code, Cursor,
+  GitHub Copilot, Codex and Gemini CLI, each with an edit guard.
+- **PR spec check and drift watch.** Every pull request is checked against its signed
+  spec lock, and drift watch reports when merged code stops matching an approved spec.
+- **Benchmark.** 16 ways a coding agent can fake finished work, each tried against the
+  real gate. All 16 are blocked; it runs in CI.
+
 ## November 2026
 
 ### The implementation phase, proven

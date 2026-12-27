@@ -554,7 +554,12 @@ coding agent with no gate accepts every one of these moves: nothing checks them.
 The benchmark runs in CI on every commit, so this table cannot silently go stale.
 `;
   writeFileSync(join(ROOT, 'docs', 'benchmark.md'), doc);
-  console.log('wrote docs/benchmark.md');
+  // The site's copy, so /docs/benchmark shows the same table.
+  writeFileSync(
+    join(ROOT, 'apps', 'web', 'content', 'docs', 'benchmark.md'),
+    doc.replace('# Gate benchmark', '# Benchmark'),
+  );
+  console.log('wrote docs/benchmark.md and the site copy');
 }
 
 process.exit(allOk ? 0 : 1);
