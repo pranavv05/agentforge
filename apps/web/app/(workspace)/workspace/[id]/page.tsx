@@ -88,7 +88,9 @@ export default async function ThreadPage({
   // The layout has already sent anyone without a session to sign in.
   const session = await getAuth().api.getSession({ headers: await headers() });
   const you = session?.user.email ?? null;
-  const canApprove = session !== null && roleAllows(roleOf(session.user.id), 'approve');
+  const role = session === null ? 'viewer' : roleOf(session.user.id);
+  const canApprove = roleAllows(role, 'approve');
+  const canWrite = roleAllows(role, 'write');
 
   const items = buildThread(db, id);
   const cost = getCostSummary(db, id);
@@ -179,6 +181,8 @@ export default async function ThreadPage({
           gateOpen={showGate}
           view={doc ?? null}
           drift={latestDriftCheck(db, id)}
+          githubRepo={spec.githubRepo}
+          canWrite={canWrite}
         >
           <StageStepper
             specId={id}

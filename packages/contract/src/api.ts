@@ -490,6 +490,74 @@ export const StreamEventSchema = z.discriminatedUnion('type', [
 export type StreamEvent = z.infer<typeof StreamEventSchema>;
 
 // --------------------------------------------------------------------------
+// The CI gate: tests run in the team's own CI, not on this server
+// --------------------------------------------------------------------------
+
+/** `owner/name` on GitHub. */
+export const GithubRepoSchema = z
+  .string()
+  .regex(/^[A-Za-z0-9_.-]{1,100}\/[A-Za-z0-9_.-]{1,100}$/, 'a GitHub repository as owner/name');
+
+export const LinkGithubRepoRequestSchema = z.strictObject({
+  /** Null unlinks the spec. */
+  github_repo: GithubRepoSchema.nullable(),
+});
+export const LinkGithubRepoResponseSchema = z.strictObject({ spec: SpecSchema });
+
+/**
+ * A completion an agent asked for, waiting for the repository's CI to run its tests.
+ *
+ * Carries what the runner needs and nothing it could use to widen the check: the commit
+ * the agent named, the test per criterion, and the files the scope check counts in.
+ */
+export const CiClaimSchema = z.strictObject({
+  id: EntityIdSchema,
+  spec_id: EntityIdSchema,
+  task_key: TaskIdSchema,
+  commit: z.string().regex(/^[0-9a-f]{7,40}$/),
+  /**
+   * HEAD when the task was claimed, if the server could read it (a local session). Null
+   * for a remote session: the runner then starts from the merge base with the default
+   * branch, which it computes itself rather than taking from the agent.
+   */
+  start_commit: z
+    .string()
+    .regex(/^[0-9a-f]{40}$/)
+    .nullable(),
+  tests: z.array(z.strictObject({ criterion_id: z.string().min(1), test_ref: z.string().min(1) })),
+  cited_files: z.array(z.string()),
+  earlier_files: z.array(z.string()),
+  created_at: z.iso.datetime(),
+});
+export type CiClaim = z.infer<typeof CiClaimSchema>;
+
+export const ListCiClaimsResponseSchema = z.strictObject({
+  repository: GithubRepoSchema,
+  claims: z.array(CiClaimSchema),
+});
+
+/** What the runner found, in the same shape the local gate records. */
+export const CiResultRequestSchema = z.strictObject({
+  commit: z.string().regex(/^[0-9a-f]{40}$/),
+  command: z.string().min(1).max(2000),
+  exit_code: z.number().int().nullable(),
+  passed: z.boolean(),
+  output_tail: z.string().max(20000),
+  duration_ms: z.number().int().nonnegative(),
+  scope: ScopeReportSchema.nullable(),
+  proof: TestProofSchema.nullable(),
+  secrets: z.array(SecretFindingSchema).nullable(),
+});
+export type CiResultRequest = z.infer<typeof CiResultRequestSchema>;
+
+export const CiResultResponseSchema = z.strictObject({
+  status: z.enum(['passed', 'refused']),
+  /** Why it was refused, in plain words; null when it passed. */
+  reason: z.string().nullable(),
+  spec_completed: z.boolean(),
+});
+
+// --------------------------------------------------------------------------
 // Team
 // --------------------------------------------------------------------------
 
@@ -549,6 +617,9 @@ export const ROUTES = {
   getSpecLock: { method: 'GET', path: '/api/specs/:id/lock' },
   getDrift: { method: 'GET', path: '/api/specs/:id/drift' },
   getOverview: { method: 'GET', path: '/api/overview' },
+  linkGithubRepo: { method: 'POST', path: '/api/specs/:id/github' },
+  listCiClaims: { method: 'GET', path: '/api/ci/claims' },
+  postCiResult: { method: 'POST', path: '/api/ci/claims/:claimId/result' },
   getTeam: { method: 'GET', path: '/api/team' },
   setMemberRole: { method: 'POST', path: '/api/team/:userId/role' },
   removeMember: { method: 'POST', path: '/api/team/:userId/remove' },

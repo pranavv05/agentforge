@@ -41,6 +41,11 @@ export const SpecSchema = z.strictObject({
    * created from `SDD_REQUIRED_APPROVALS`; see roles.ts.
    */
   required_approvals: z.number().int().min(1).max(5),
+  /**
+   * The GitHub repository whose CI verifies this spec's tasks, as `owner/name`. Null when
+   * the spec is verified by the server's own test gate.
+   */
+  github_repo: z.string().max(201).nullable(),
   created_by: z.string().min(1).max(200),
   created_at: z.iso.datetime(),
   updated_at: z.iso.datetime(),

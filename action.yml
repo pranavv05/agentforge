@@ -12,6 +12,8 @@ inputs:
     description: >-
       `check` (default) judges a pull request against its spec. `drift` re-checks every
       locked spec against the current commit, for runs on main after a merge or on a schedule.
+      `gate` runs a hosted AgentForge server's pending task completions here, on this runner,
+      and reports each verdict back (needs `server` and `permissions: id-token: write`).
     required: false
     default: 'check'
   base:
@@ -47,6 +49,10 @@ inputs:
       insist on two-person review even if the lock came from a one-approver server.
     required: false
     default: '1'
+  server:
+    description: "The AgentForge server's URL, for `mode: gate`."
+    required: false
+    default: ''
   repo:
     description: Path of the repository to check. Defaults to the workspace.
     required: false
@@ -86,9 +92,16 @@ runs:
         AF_MIN_APPROVALS: ${{ inputs.min-approvals }}
         AF_REPO: ${{ inputs.repo }}
         AF_MODE: ${{ inputs.mode }}
+        AF_SERVER: ${{ inputs.server }}
       run: |
         set -euo pipefail
         repo="${AF_REPO:-${GITHUB_WORKSPACE:-$PWD}}"
+        if [ "$AF_MODE" = "gate" ]; then
+          args=(--repo "$repo" --server "$AF_SERVER" --test-command "${AF_TEST_COMMAND:-npm test}" --scope "$AF_SCOPE")
+          if [ -n "$AF_BASE" ]; then args+=(--base "origin/$AF_BASE"); fi
+          cd "$AF_ACTION"
+          exec npx --no-install tsx scripts/ci-gate.ts "${args[@]}"
+        fi
         if [ "$AF_MODE" = "drift" ]; then
           args=(--repo "$repo")
           if [ -n "$AF_TEST_COMMAND" ]; then args+=(--test-command "$AF_TEST_COMMAND"); fi

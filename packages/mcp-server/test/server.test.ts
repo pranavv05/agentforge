@@ -15,6 +15,8 @@ import {
   transition,
   writeArtifact,
   listTestRuns,
+  linkGithubRepo,
+  pendingCiClaims,
   type Actor,
   type GateRequest,
   type GateRun,
@@ -840,5 +842,64 @@ describe('spec context resolution', () => {
       if (previous === undefined) delete process.env['SDD_SPEC_ID'];
       else process.env['SDD_SPEC_ID'] = previous;
     }
+  });
+});
+
+describe('complete_task with the CI gate', () => {
+  const EVIDENCE =
+    'Added validateGstFields in src/billing/gst.ts; its test covers AC-001 and runs in CI.';
+  const proof = (key: string) => ({
+    commit: GATE_COMMIT,
+    tests: [
+      {
+        criterion_id: key === 'TASK-001' ? 'AC-001' : 'AC-002',
+        test_ref: 'src/billing/gst.test.ts > covers the criterion',
+      },
+    ],
+  });
+  async function connectWith(specId: string, gateMode: 'local' | 'ci'): Promise<Client> {
+    const [clientTransport, serverTransport] = InMemoryTransport.createLinkedPair();
+    const server = createSddServer({ db, specId, gate: stubGate, gateMode });
+    await server.connect(serverTransport);
+    const c = new Client({ name: 'test-client', version: '0.0.0' });
+    await c.connect(clientTransport);
+    return c;
+  }
+
+  it('records a claim for a linked spec and runs nothing here', async () => {
+    const specId = specAt('READY_FOR_IMPLEMENTATION');
+    linkGithubRepo(db, { specId, repo: 'acme/billing', actor: HUMAN, correlationId: 'run_t' });
+    client = await connectWith(specId, 'local');
+    await call('start_task', { task_key: 'TASK-001' });
+    gateRequests.length = 0;
+
+    const { json, isError } = await call('complete_task', {
+      task_key: 'TASK-001',
+      evidence: EVIDENCE,
+      ...proof('TASK-001'),
+    });
+    expect(isError).toBe(false);
+    expect(json).toMatchObject({ verified_by: 'acme/billing' });
+    expect(gateRequests).toHaveLength(0);
+    expect(listTasks(db, specId).find((t) => t.task_key === 'TASK-001')?.status).toBe(
+      'in_progress',
+    );
+    expect(pendingCiClaims(db, 'acme/billing')).toHaveLength(1);
+  });
+
+  it('refuses to run tests on a server in CI mode when the spec is not linked', async () => {
+    const specId = specAt('READY_FOR_IMPLEMENTATION');
+    client = await connectWith(specId, 'ci');
+    await call('start_task', { task_key: 'TASK-001' });
+    gateRequests.length = 0;
+
+    const { isError, text } = await call('complete_task', {
+      task_key: 'TASK-001',
+      evidence: EVIDENCE,
+      ...proof('TASK-001'),
+    });
+    expect(isError).toBe(true);
+    expect(text).toContain('does not run tests');
+    expect(gateRequests).toHaveLength(0);
   });
 });

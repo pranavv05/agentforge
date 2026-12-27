@@ -190,3 +190,15 @@ export {
   type DriftReport,
   type DriftStatus,
 } from './drift.ts';
+
+export {
+  claimCiCompletion,
+  linkGithubRepo,
+  pendingCiClaims,
+  resolveCiClaim,
+  type CiClaimRow,
+  type ClaimCiCompletionInput,
+  type ResolveCiClaimResult,
+} from './ci-gate.ts';
+
+export { checkCiClaims, type CiCheck, type CiRunnerOptions } from './ci-runner.ts';

@@ -8,6 +8,7 @@ import {
 } from '@agentforge/contract';
 import { type Db, getDb, parseJsonColumn, resolveDbPath } from '@agentforge/db';
 import {
+  claimCiCompletion,
   completeTask,
   createGitTestGate,
   releaseTask,
@@ -83,6 +84,12 @@ export interface ServerOptions {
   readonly cwd?: string | null;
   /** Injected by tests; defaults to a git-backed gate over the session's repository. */
   readonly gate?: TestGate;
+  /**
+   * `ci`: this server never runs a test command. A spec linked to a GitHub repository
+   * records a claim for that repository's CI to verify; an unlinked spec cannot complete a
+   * task here. Defaults to `SDD_GATE`; anything but `ci` is `local`.
+   */
+  readonly gateMode?: 'local' | 'ci';
 }
 
 /** `${FOO}` that nothing expanded is treated as unset, as everywhere else. */
@@ -137,6 +144,7 @@ export function currentHead(cwd: string): string | null {
 export function createSddServer(options: ServerOptions = {}): McpServer {
   const db = (): Db => options.db ?? getDb();
   const repoDir = options.cwd === undefined ? process.cwd() : options.cwd;
+  const gateMode = options.gateMode ?? (envSetting('SDD_GATE') === 'ci' ? 'ci' : 'local');
   const specId = (): string => options.specId ?? requireSpecId(repoDir ?? process.cwd());
   const gate = (): TestGate => {
     if (options.gate !== undefined) return options.gate;
@@ -318,6 +326,36 @@ export function createSddServer(options: ServerOptions = {}): McpServer {
       run(() => {
         const id = specId();
         const spec = requireSpecById(db(), id);
+        const refs = tests.map((t) => ({ criterionId: t.criterion_id, testRef: t.test_ref }));
+
+        // A spec linked to GitHub is verified by that repository's CI, never here.
+        if (spec.githubRepo !== null) {
+          const claim = claimCiCompletion(db(), {
+            specId: id,
+            taskKey: task_key,
+            evidence,
+            commit,
+            tests: refs,
+            actor: AGENT,
+          });
+          return {
+            task_key,
+            ci_claim: claim.id,
+            verified_by: spec.githubRepo,
+            next_hint:
+              `Recorded. Push commit ${commit} to ${spec.githubRepo}: its AgentForge CI job ` +
+              'runs the gate and completes the task if it passes. The task stays in progress ' +
+              'until then, so call next_task once CI has reported. If CI refuses it, fix the ' +
+              'change, commit, and call complete_task again with the new commit.',
+          };
+        }
+        if (gateMode === 'ci') {
+          throw new ValidationError(
+            'this server does not run tests. Link the spec to its GitHub repository so its CI ' +
+              'verifies tasks (POST /api/specs/:id/github, or the Link to GitHub button).',
+            { spec_id: id },
+          );
+        }
 
         const result = completeTask(db(), {
           specId: id,
@@ -326,7 +364,7 @@ export function createSddServer(options: ServerOptions = {}): McpServer {
           actor: AGENT,
           expectedVersion: spec.version,
           commit,
-          tests: tests.map((t) => ({ criterionId: t.criterion_id, testRef: t.test_ref })),
+          tests: refs,
           gate: gate(),
         });
 
