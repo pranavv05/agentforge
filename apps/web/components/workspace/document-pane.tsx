@@ -39,6 +39,7 @@ export function DocumentPane({
   evidence,
   tasks,
   diff,
+  approval,
 }: {
   specId: string;
   kind: ArtifactKind;
@@ -59,6 +60,13 @@ export function DocumentPane({
    * Null shows the document itself.
    */
   diff: DocDiffProps | null;
+  /** Who has approved the current version, how many it needs, and whether you may. */
+  approval?: {
+    readonly required: number;
+    readonly approvers: readonly string[];
+    readonly you: string | null;
+    readonly canApprove: boolean;
+  };
 }) {
   const headVersion = versions[versions.length - 1]?.version ?? version;
   const base = `/workspace/${specId}?doc=${kind}&v=${String(version)}`;
@@ -148,6 +156,7 @@ export function DocumentPane({
           kind={kind}
           contentHash={contentHash}
           expectedVersion={specVersion}
+          {...(approval ?? {})}
         />
       )}
 

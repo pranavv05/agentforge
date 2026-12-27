@@ -30,6 +30,7 @@ export function presentSpec(row: typeof schema.specs.$inferSelect): Spec {
     repo_path: row.repoPath,
     status: row.status,
     version: row.version,
+    required_approvals: row.requiredApprovals,
     created_by: row.createdBy,
     created_at: row.createdAt,
     updated_at: row.updatedAt,

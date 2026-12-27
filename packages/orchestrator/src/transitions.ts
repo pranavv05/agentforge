@@ -50,6 +50,8 @@ export const GUARDS = [
   'requirements_approved_and_unchanged',
   /** The same check for `design`, before tasks may be generated. */
   'design_approved_and_unchanged',
+  /** The same check for `tasks`, before the spec is released for implementation. */
+  'tasks_approved_and_unchanged',
   /** All open clarifications for the current round must be answered. */
   'clarifications_answered',
 ] as const;
@@ -198,7 +200,14 @@ const EDGES: readonly TransitionRule[] = [
     // it is an approval in substance and is gated like one — no agent can release its
     // own task list for implementation.
     allowedActors: HUMAN_ONLY,
-    guards: ['tasks_artifact_exists', 'design_approved_and_unchanged'],
+    // The tasks approval is checked here too. Before roles it was implied by the
+    // decision that triggered the edge; with two-person approval the guard has to count
+    // the approvers itself, so the edge cannot be taken on one person's word.
+    guards: [
+      'tasks_artifact_exists',
+      'design_approved_and_unchanged',
+      'tasks_approved_and_unchanged',
+    ],
     description: 'Release the spec for implementation. File edits become permitted here.',
   },
   {

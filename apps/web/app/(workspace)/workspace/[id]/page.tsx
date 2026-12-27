@@ -2,6 +2,7 @@ import type { Metadata } from 'next';
 import { notFound } from 'next/navigation';
 import { getDb } from '@agentforge/db';
 import {
+  approvalProgress,
   evidenceStats,
   listEvidence,
   listTasks,
@@ -22,7 +23,11 @@ import {
   isArtifactKind,
   isAwaitingHuman,
   type ArtifactKind,
+  roleAllows,
 } from '@agentforge/contract';
+import { headers } from 'next/headers';
+import { getAuth } from '@/lib/auth';
+import { roleOf } from '@/lib/actor';
 import { buildThread } from '@/lib/thread';
 import { diffLines } from '@/lib/diff';
 import { Thread } from '@/components/workspace/thread';
@@ -79,6 +84,11 @@ export default async function ThreadPage({
   const db = getDb();
   const spec = getSpec(db, id);
   if (spec === undefined) notFound();
+
+  // The layout has already sent anyone without a session to sign in.
+  const session = await getAuth().api.getSession({ headers: await headers() });
+  const you = session?.user.email ?? null;
+  const canApprove = session !== null && roleAllows(roleOf(session.user.id), 'approve');
 
   const items = buildThread(db, id);
   const cost = getCostSummary(db, id);
@@ -235,6 +245,15 @@ export default async function ThreadPage({
           evidence={openKind === 'context' ? listEvidence(db, id) : []}
           tasks={openKind === 'tasks' ? listTasks(db, id) : []}
           diff={paneData.diff}
+          approval={(() => {
+            const progress = approvalProgress(db, id, paneData.kind);
+            return {
+              required: progress.required,
+              approvers: progress.approvers,
+              you,
+              canApprove,
+            };
+          })()}
         />
       )}
     </main>

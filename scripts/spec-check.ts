@@ -3,7 +3,7 @@
  *
  *   npm run spec:check -- --base origin/main [--repo .] [--head HEAD] [--spec <id>]
  *     [--test-command "npx vitest run"] [--proof] [--scope warn] [--allow-partial]
- *     [--trusted-key <key id>] [--json report.json]
+ *     [--trusted-key <key id>] [--min-approvals 2] [--json report.json]
  *
  * Needs only git and the lock committed under `.agentforge/`: no AgentForge server, no
  * database, no secret. Prints the verdict as Markdown, appends it to the GitHub job
@@ -39,9 +39,16 @@ const scope = flag('scope');
 const testCommand = flag('test-command');
 const jsonOut = flag('json');
 const trustedKey = flag('trusted-key') ?? process.env['SDD_TRUSTED_KEY_ID'];
+const minApprovalsRaw = flag('min-approvals');
+const minApprovals =
+  minApprovalsRaw === undefined || minApprovalsRaw.trim() === '' ? 1 : Number(minApprovalsRaw);
 
 if (base === undefined || base.trim() === '') {
   console.error('usage: npm run spec:check -- --base <branch> [--repo .] [--test-command "..."]');
+  process.exit(2);
+}
+if (!Number.isInteger(minApprovals) || minApprovals < 1 || minApprovals > 5) {
+  console.error(`--min-approvals must be 1 to 5, received "${String(minApprovalsRaw)}"`);
   process.exit(2);
 }
 if (scope !== undefined && scope !== 'strict' && scope !== 'warn') {
@@ -63,6 +70,7 @@ try {
         : defaultFileCommand(testCommand),
     proof,
     trustedKeyId: trustedKey ?? null,
+    minApprovals,
   });
   const markdown = renderSpecCheck(report);
   console.log(markdown);

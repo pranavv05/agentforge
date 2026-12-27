@@ -15,6 +15,10 @@ import {
   GetContextResponseSchema,
   GetCostResponseSchema,
   GetSpecResponseSchema,
+  GetTeamResponseSchema,
+  RemoveMemberResponseSchema,
+  SetMemberRoleRequestSchema,
+  SetMemberRoleResponseSchema,
   ListClarificationsResponseSchema,
   ListSpecsResponseSchema,
   ListTasksResponseSchema,
@@ -23,6 +27,7 @@ import {
   ScanContextResponseSchema,
 } from './api.ts';
 import { AgentForgeError, ApiErrorSchema } from './errors.ts';
+import type { TeamRole } from './roles.ts';
 import type { ArtifactKind, SpecMode, SpecState } from './states.ts';
 
 /**
@@ -332,6 +337,29 @@ export function createClient(options: ClientOptions = {}) {
         'getComplianceTrace',
         { method: 'GET', path: `${specPath(id)}/compliance/trace` },
         GetComplianceTraceResponseSchema,
+      ),
+
+    getTeam: async () =>
+      await request('getTeam', { method: 'GET', path: '/api/team' }, GetTeamResponseSchema),
+
+    /** Owner only. Refused if it would leave the server with no owner. */
+    setMemberRole: async (userId: string, role: TeamRole) =>
+      await request(
+        'setMemberRole',
+        {
+          method: 'POST',
+          path: `/api/team/${encodeURIComponent(userId)}/role`,
+          body: SetMemberRoleRequestSchema.parse({ role }),
+        },
+        SetMemberRoleResponseSchema,
+      ),
+
+    /** Owner only. Signs the person out everywhere; their past decisions stay in the log. */
+    removeMember: async (userId: string) =>
+      await request(
+        'removeMember',
+        { method: 'POST', path: `/api/team/${encodeURIComponent(userId)}/remove` },
+        RemoveMemberResponseSchema,
       ),
   };
 }

@@ -155,7 +155,7 @@ function specAt(target: SpecState): string {
     });
   };
 
-  const approve = (kind: 'requirements' | 'design'): void => {
+  const approve = (kind: 'requirements' | 'design' | 'tasks'): void => {
     const head = getHeadArtifact(db, spec.id, kind);
     if (head === undefined) throw new Error(`no ${kind} artifact`);
     decideArtifact(db, {
@@ -218,7 +218,8 @@ function specAt(target: SpecState): string {
     [
       'READY_FOR_IMPLEMENTATION',
       () => {
-        step('READY_FOR_IMPLEMENTATION', HUMAN);
+        // Approving the tasks is what releases the spec; the edge's guard counts it.
+        approve('tasks');
       },
     ],
   ];

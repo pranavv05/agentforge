@@ -1,3 +1,4 @@
+import type { TeamRole } from '@agentforge/contract';
 /**
  * Who may create an account.
  *
@@ -19,8 +20,20 @@ export interface SignUpPolicyInput {
   readonly env: Readonly<Record<string, string | undefined>>;
 }
 
+/**
+ * The role a new account starts with.
+ *
+ * The first account runs the server, so it is the owner. An address on the invite list
+ * was chosen by that owner, so it can do the work and approve. Anyone who got in only
+ * because sign-up is open can read and nothing more until an owner promotes them: an
+ * open door should not also be a key to the approval gate.
+ */
 export type SignUpDecision =
-  | { readonly allowed: true; readonly why: 'open' | 'first-account' | 'invited' }
+  | {
+      readonly allowed: true;
+      readonly why: 'open' | 'first-account' | 'invited';
+      readonly role: TeamRole;
+    }
   | { readonly allowed: false; readonly message: string };
 
 export const INVITE_ONLY_MESSAGE =
@@ -35,10 +48,8 @@ export function allowedEmails(raw: string | undefined): readonly string[] {
 }
 
 export function signUpDecision(input: SignUpPolicyInput): SignUpDecision {
-  if ((input.env['SDD_SIGNUP'] ?? '').trim().toLowerCase() === 'open') {
-    return { allowed: true, why: 'open' };
-  }
-  if (input.existingUsers === 0) return { allowed: true, why: 'first-account' };
+  // First, even before open sign-up: whoever sets the server up must be able to run it.
+  if (input.existingUsers === 0) return { allowed: true, why: 'first-account', role: 'owner' };
 
   const email = input.email.trim().toLowerCase();
   const at = email.lastIndexOf('@');
@@ -46,7 +57,9 @@ export function signUpDecision(input: SignUpPolicyInput): SignUpDecision {
   const invited = allowedEmails(input.env['SDD_ALLOWED_EMAILS']).some((entry) =>
     entry.startsWith('@') ? entry === domain : entry === email,
   );
-  return invited
-    ? { allowed: true, why: 'invited' }
-    : { allowed: false, message: INVITE_ONLY_MESSAGE };
+  if (invited) return { allowed: true, why: 'invited', role: 'reviewer' };
+  if ((input.env['SDD_SIGNUP'] ?? '').trim().toLowerCase() === 'open') {
+    return { allowed: true, why: 'open', role: 'viewer' };
+  }
+  return { allowed: false, message: INVITE_ONLY_MESSAGE };
 }

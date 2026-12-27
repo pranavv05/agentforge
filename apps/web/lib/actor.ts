@@ -1,4 +1,10 @@
-import { UnauthenticatedError, ValidationError } from '@agentforge/contract';
+import {
+  type TeamRole,
+  UnauthenticatedError,
+  ValidationError,
+  isTeamRole,
+} from '@agentforge/contract';
+import { getDb } from '@agentforge/db';
 import type { Actor } from '@agentforge/orchestrator';
 import { getAuth } from './auth';
 
@@ -41,6 +47,30 @@ const MAX_ACTOR_ID = 200;
  * name, which is the one failure this layer exists to prevent.
  */
 export async function requestActor(request: Request): Promise<Actor> {
+  return (await requestMember(request)).actor;
+}
+
+/** The signed-in person: the actor the audit log records, plus their team role. */
+export interface Member {
+  readonly actor: Actor;
+  readonly userId: string;
+  readonly role: TeamRole;
+}
+
+/**
+ * Reads an account's role straight from the user table.
+ *
+ * Not from the session object: a session can outlive a role change, and an owner who
+ * demotes someone expects it to apply to their next click, not their next sign-in.
+ * Anything that is not a known role reads as `viewer`, the role that can change nothing.
+ */
+export function roleOf(userId: string): TeamRole {
+  const row = getDb().$client.prepare('SELECT role FROM user WHERE id = ?').get(userId) as
+    { role: unknown } | undefined;
+  return isTeamRole(row?.role) ? row.role : 'viewer';
+}
+
+export async function requestMember(request: Request): Promise<Member> {
   const session = await getAuth().api.getSession({ headers: request.headers });
 
   if (session === null) {
@@ -66,7 +96,7 @@ export async function requestActor(request: Request): Promise<Actor> {
 
   // `type` is hard-coded to `human`: see rule 1 above. This is why an approval arriving
   // over HTTP cannot claim to be an agent, and equally why an agent cannot approve.
-  return { id, type: 'human' };
+  return { actor: { id, type: 'human' }, userId: session.user.id, role: roleOf(session.user.id) };
 }
 
 /**
@@ -79,17 +109,15 @@ export async function currentUser(request: Request): Promise<{
   readonly id: string;
   readonly email: string;
   readonly name: string;
-  readonly role: string;
+  readonly role: TeamRole;
 } | null> {
   const session = await getAuth().api.getSession({ headers: request.headers });
   if (session === null) return null;
-
-  const role = (session.user as { role?: unknown }).role;
 
   return {
     id: session.user.id,
     email: session.user.email,
     name: session.user.name,
-    role: typeof role === 'string' && role.length > 0 ? role : 'reviewer',
+    role: roleOf(session.user.id),
   };
 }

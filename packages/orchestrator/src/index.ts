@@ -47,9 +47,11 @@ export {
 } from './specs.ts';
 
 export {
+  approvalProgress,
   decideArtifact,
   latestApproval,
   listApprovals,
+  type ApprovalProgress,
   type DecideArtifactInput,
   type DecideArtifactResult,
 } from './approvals.ts';
@@ -140,7 +142,7 @@ export {
   type TestRunView,
 } from './test-runs.ts';
 
-export { headArtifact, runGuards, type GuardContext } from './guards.ts';
+export { distinctApprovers, headArtifact, runGuards, type GuardContext } from './guards.ts';
 export { newId, type IdPrefix } from './ids.ts';
 export { logger, newCorrelationId, runLogger } from './logger.ts';
 export type { Actor, ArtifactRow, SpecRow, Tx } from './types.ts';

@@ -19,5 +19,6 @@ export * from './entities.ts';
 export * from './errors.ts';
 export * from './api.ts';
 export * from './client.ts';
+export * from './roles.ts';
 export * from './spec-lock.ts';
 export * from './symbols.ts';

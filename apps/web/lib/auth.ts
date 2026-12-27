@@ -87,19 +87,18 @@ function createAuth() {
     user: {
       additionalFields: {
         /**
-         * Free-text role, shown beside a decision in the audit timeline.
+         * Team role: owner, reviewer or viewer (see @agentforge/contract roles.ts).
          *
-         * Display only: it is *not* an authorisation gate. The transition table's only
-         * identity rule is `actor.type === 'human'`, and inventing a second gate here
-         * would mean the governance story lived in two places. If approval ever needs to
-         * be restricted to a role, that belongs in the transition table with the rest of
-         * the rules, not in the auth layer.
+         * Set by the server when the account is created, from the sign-up policy, and
+         * changed only by an owner on the team page. `input: false` is the point: a
+         * client that sends `role: 'owner'` with its sign-up gets the policy's answer,
+         * not its own.
          */
         role: {
           type: 'string',
           required: false,
-          defaultValue: 'reviewer',
-          input: true,
+          defaultValue: 'viewer',
+          input: false,
         },
       },
     },
@@ -107,7 +106,7 @@ function createAuth() {
     databaseHooks: {
       user: {
         create: {
-          // Every account can approve, so who may sign up is a governance rule, not a
+          // Who may sign up, and with which role, is a governance rule, not a
           // convenience: see lib/signup-policy.ts.
           before: (user) => {
             const row = getDb().$client.prepare('SELECT count(*) AS n FROM user').get() as
@@ -120,7 +119,7 @@ function createAuth() {
             if (!decision.allowed) {
               return Promise.reject(new APIError('FORBIDDEN', { message: decision.message }));
             }
-            return Promise.resolve({ data: user });
+            return Promise.resolve({ data: { ...user, role: decision.role } });
           },
         },
       },

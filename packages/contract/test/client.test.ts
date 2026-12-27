@@ -23,6 +23,7 @@ const SPEC = {
   repo_path: null,
   status: 'REQ_AWAITING_APPROVAL' as SpecState,
   version: 3,
+  required_approvals: 1,
   created_by: 'reviewer@example.com',
   created_at: '2026-11-09T10:00:00.000Z',
   updated_at: '2026-11-09T10:05:00.000Z',

@@ -1,6 +1,6 @@
 import { type ArtifactKind, TransitionError } from '@agentforge/contract';
 import { schema } from '@agentforge/db';
-import { and, desc, eq, isNull, sql } from 'drizzle-orm';
+import { and, asc, desc, eq, isNull, sql } from 'drizzle-orm';
 import type { GuardName } from './transitions.ts';
 import type { SpecRow, Tx } from './types.ts';
 
@@ -111,6 +111,54 @@ function requireApprovedAndUnchanged(ctx: GuardContext, kind: ArtifactKind): voi
       },
     );
   }
+
+  // Two-person approval: the latest decision being an approval is not enough when the
+  // spec needs more than one. Counted here, in the guard, and not only in decideArtifact,
+  // so no other caller of transition() can release a spec on one person's word.
+  const required = ctx.spec.requiredApprovals;
+  if (required > 1) {
+    const approvers = distinctApprovers(ctx.tx, ctx.spec.id, kind, head.id);
+    if (approvers.length < required) {
+      throw new TransitionError(
+        'PRECONDITION_FAILED',
+        `${kind} needs ${String(required)} different approvers; it has ${String(approvers.length)}`,
+        {
+          spec_id: ctx.spec.id,
+          artifact_kind: kind,
+          required_approvals: required,
+          approvers,
+        },
+      );
+    }
+  }
+}
+
+/**
+ * The different people who approved one artifact version, oldest first.
+ *
+ * Bound to the version row, not just the kind: an approval of an earlier draft never
+ * counts toward a later one, even if the content hash happens to match.
+ */
+export function distinctApprovers(
+  tx: Tx,
+  specId: string,
+  kind: ArtifactKind,
+  artifactVersionId: string,
+): string[] {
+  const rows = tx
+    .select({ actor: schema.approvals.actor })
+    .from(schema.approvals)
+    .where(
+      and(
+        eq(schema.approvals.specId, specId),
+        eq(schema.approvals.artifactKind, kind),
+        eq(schema.approvals.artifactVersionId, artifactVersionId),
+        eq(schema.approvals.decision, 'approve'),
+      ),
+    )
+    .orderBy(asc(schema.approvals.createdAt), asc(schema.approvals.id))
+    .all();
+  return [...new Set(rows.map((r) => r.actor))];
 }
 
 const IMPLEMENTATIONS: Record<GuardName, (ctx: GuardContext) => void> = {
@@ -152,6 +200,9 @@ const IMPLEMENTATIONS: Record<GuardName, (ctx: GuardContext) => void> = {
   },
   design_approved_and_unchanged: (ctx) => {
     requireApprovedAndUnchanged(ctx, 'design');
+  },
+  tasks_approved_and_unchanged: (ctx) => {
+    requireApprovedAndUnchanged(ctx, 'tasks');
   },
 
   clarifications_answered: (ctx) => {
