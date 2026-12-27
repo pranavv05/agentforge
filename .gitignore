@@ -40,4 +40,5 @@ Thumbs.db
 landing page/
 
 # Repositories mounted into the Docker container (docker-compose.yml).
-repos/
+repos/*
+!repos/README.md
