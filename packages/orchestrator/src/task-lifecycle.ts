@@ -151,7 +151,7 @@ export function startTask(db: Db, input: StartTaskInput): TaskRowView {
 }
 
 /** What the gate needs from the record: where the task began and what it may touch. */
-function gateContext(
+export function gateContext(
   tx: Tx,
   specId: string,
   taskKey: string,
@@ -181,7 +181,7 @@ function gateContext(
 }
 
 /** The first reason a run refused a completion, in words an agent can act on. */
-function refusalReason(run: GateRun): string {
+export function refusalReason(run: GateRun): string {
   if (!run.passed) {
     const exit = run.exitCode === null ? 'did not finish' : `exited ${String(run.exitCode)}`;
     return (
@@ -243,7 +243,7 @@ export interface CompleteTaskResult {
  * test only for AC-001 has not shown that AC-002 holds, and a test named for a criterion
  * the task does not verify is either a typo or an attempt to pad the trace.
  */
-function assertCoverage(task: TaskRowView, tests: readonly TestRef[]): void {
+export function assertCoverage(task: TaskRowView, tests: readonly TestRef[]): void {
   const named = tests.map((t) => t.criterionId);
   const duplicated = named.filter((id, i) => named.indexOf(id) !== i);
   if (duplicated.length > 0) {

@@ -1,0 +1,36 @@
+# Copy to .github/workflows/agentforge-gate.yml in a repository whose specs are linked to it
+# on a hosted AgentForge server. On every push, it runs the task completions agents have
+# claimed for the pushed commit (named tests, fail-before proof, scope, secrets) on this
+# runner and reports each verdict back. The server never runs your code; this job does.
+name: AgentForge gate
+
+on:
+  push:
+    branches-ignore: [main]
+
+permissions:
+  contents: read
+  # Lets the job prove to AgentForge that it runs in this repository. No secret needed.
+  id-token: write
+
+jobs:
+  gate:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          # The proof runs the named tests at the commit the task started from.
+          fetch-depth: 0
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm ci
+
+      - uses: pranavv05/agentforge@main
+        with:
+          mode: gate
+          # The address your team opens AgentForge at, stored as a repository variable.
+          server: ${{ vars.AGENTFORGE_URL }}
+          test-command: npm test
+          scope: strict

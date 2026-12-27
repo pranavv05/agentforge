@@ -324,6 +324,27 @@ it. Drift watch re-checks an approved spec against a commit, deterministically:
 
 ---
 
+### 6. The CI gate: tests run in your CI, never on the server
+
+A hosted AgentForge must not run a stranger's test command, so a spec can be linked to the
+GitHub repository whose CI verifies its tasks (**Link GitHub** in the spec header, or
+`POST /api/specs/:id/github`). With `SDD_GATE=ci` the server refuses to run any test
+command at all.
+
+1. The agent's `complete_task` records a **claim**: the commit, a test per criterion and
+   the evidence. The same coverage rules apply; nothing runs.
+2. On push, the repository's workflow (`docs/github/agentforge-gate.yml`, `mode: gate`)
+   fetches the pending claims, runs the same gate on its own runner (named tests at the
+   commit, fail-before proof from the merge base, scope, secrets) and sends the verdict back.
+3. The server accepts a verdict only with a GitHub Actions OIDC token for the linked
+   repository (signature, issuer, audience and expiry checked), and only with a proof and a
+   scope report. It then completes the task through the same code as a local run, so the
+   trace, the lock and drift watch read it the same way.
+
+No secret is shared: the workflow needs `permissions: id-token: write` and the server's URL.
+A verdict is as honest as the repository's CI, so the same hardening applies as for the spec
+check: a required workflow and CODEOWNERS on `.github/workflows/`.
+
 ## The web application
 
 Next.js 16 and React 19, with Better Auth for sessions (the audit log's actor attribution
@@ -491,6 +512,8 @@ Set in `.env` (see `.env.example`).
 | `SDD_ALLOWED_EMAILS`                                      | Who may sign up as a reviewer after the first account: addresses or `@domain` entries |
 | `SDD_SIGNUP`                                              | `open` to let anyone sign up as a viewer; unset is invite-only              |
 | `AGENTFORGE_DEMO`                                         | Docker only: `1` seeds sample specs and opens sign-up to viewers            |
+| `SDD_GATE`                                                | `ci`: never run a test command here; linked specs are verified by their repository's CI |
+| `SDD_CI_AUDIENCE`                                         | Audience a CI OIDC token must carry (default `agentforge`)                  |
 | `SDD_REQUIRED_APPROVALS`                                  | Different people who must approve each document, 1 to 5 (default 1)         |
 | `SDD_SCOPE_MODE`                                          | `warn` (default) records out-of-scope files; `strict` refuses them         |
 | `SDD_RUN_COST_CAP_USD`                                    | hard spend ceiling per spec run; exceeding it aborts with `BUDGET_EXCEEDED` |

@@ -16,6 +16,8 @@ import {
   GetCostResponseSchema,
   GetSpecResponseSchema,
   GetTeamResponseSchema,
+  LinkGithubRepoRequestSchema,
+  LinkGithubRepoResponseSchema,
   RemoveMemberResponseSchema,
   SetMemberRoleRequestSchema,
   SetMemberRoleResponseSchema,
@@ -337,6 +339,18 @@ export function createClient(options: ClientOptions = {}) {
         'getComplianceTrace',
         { method: 'GET', path: `${specPath(id)}/compliance/trace` },
         GetComplianceTraceResponseSchema,
+      ),
+
+    /** Links a spec to the GitHub repository whose CI verifies its tasks; null unlinks. */
+    linkGithubRepo: async (id: string, githubRepo: string | null) =>
+      await request(
+        'linkGithubRepo',
+        {
+          method: 'POST',
+          path: `${specPath(id)}/github`,
+          body: LinkGithubRepoRequestSchema.parse({ github_repo: githubRepo }),
+        },
+        LinkGithubRepoResponseSchema,
       ),
 
     getTeam: async () =>

@@ -1,4 +1,5 @@
 import Link from 'next/link';
+import { GithubLink } from '@/components/workspace/github-link';
 import type { ReactNode } from 'react';
 import type { SpecMode, SpecState } from '@agentforge/contract';
 import { labelFor, toneFor } from '@/components/workspace/status';
@@ -106,6 +107,8 @@ export function ThreadHeader({
   gateOpen,
   view = null,
   drift = null,
+  githubRepo = null,
+  canWrite = false,
   children,
 }: {
   title: string;
@@ -122,6 +125,10 @@ export function ThreadHeader({
   view?: string | null;
   /** The latest drift check, when one has run; shown as a chip beside the state. */
   drift?: DriftBadge | null;
+  /** The GitHub repository whose CI verifies the tasks, if linked. */
+  githubRepo?: string | null;
+  /** Whether the signed-in person may change the link. */
+  canWrite?: boolean;
   children?: ReactNode;
 }) {
   return (
@@ -150,6 +157,10 @@ export function ThreadHeader({
                 {DRIFT_CHIP[drift.status].label}
                 <span className="visually-hidden">: {driftTitle(drift)}</span>
               </span>
+            )}
+
+            {(githubRepo !== null || canWrite) && (
+              <GithubLink specId={specId} repo={githubRepo} canEdit={canWrite} />
             )}
 
             <nav className="thead__tools" aria-label="Record of this spec">

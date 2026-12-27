@@ -105,6 +105,7 @@ export function createSpec(db: Db, input: CreateSpecInput): SpecRow {
     status: 'CREATED',
     version: 0,
     requiredApprovals,
+    githubRepo: null,
     createdBy: input.actor.id,
     createdAt: now,
     updatedAt: now,

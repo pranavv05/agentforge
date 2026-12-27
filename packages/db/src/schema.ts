@@ -54,6 +54,8 @@ export const specs = sqliteTable(
     version: integer('version').notNull().default(0),
     /** Different people who must approve each artifact; fixed at creation. */
     requiredApprovals: integer('required_approvals').notNull().default(1),
+    /** owner/name of the GitHub repository whose CI verifies the tasks; null for local. */
+    githubRepo: text('github_repo'),
     createdBy: text('created_by').notNull(),
     createdAt: text('created_at').notNull(),
     updatedAt: text('updated_at').notNull(),
@@ -352,6 +354,34 @@ export const driftChecks = sqliteTable(
     createdAt: text('created_at').notNull(),
   },
   (t) => [index('idx_drift_checks_spec').on(t.specId, t.createdAt)],
+);
+
+export const ciClaims = sqliteTable(
+  'ci_claims',
+  {
+    id: text('id').primaryKey(),
+    specId: text('spec_id')
+      .notNull()
+      .references(() => specs.id, { onDelete: 'cascade' }),
+    taskKey: text('task_key').notNull(),
+    commitSha: text('commit_sha').notNull(),
+    tests: text('tests')
+      .notNull()
+      .default(sql`'[]'`),
+    evidence: text('evidence').notNull(),
+    requestedBy: text('requested_by').notNull(),
+    status: text('status', { enum: ['pending', 'superseded', 'passed', 'refused'] }).notNull(),
+    testRunId: text('test_run_id'),
+    detail: text('detail'),
+    createdAt: text('created_at').notNull(),
+    resolvedAt: text('resolved_at'),
+  },
+  (t) => [
+    index('idx_ci_claims_spec').on(t.specId, t.status),
+    uniqueIndex('uq_ci_claims_pending')
+      .on(t.specId, t.taskKey)
+      .where(sql`status = 'pending'`),
+  ],
 );
 
 export const schemaMigrations = sqliteTable('schema_migrations', {

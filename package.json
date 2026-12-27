@@ -39,7 +39,8 @@
     "e2e:agents": "tsx scripts/e2e-agents.ts",
     "spec:lock": "tsx scripts/spec-lock.ts",
     "spec:check": "tsx scripts/spec-check.ts",
-    "spec:drift": "tsx scripts/spec-drift.ts"
+    "spec:drift": "tsx scripts/spec-drift.ts",
+    "ci:gate": "tsx scripts/ci-gate.ts"
   },
   "devDependencies": {
     "@eslint/js": "^9.39.5",
