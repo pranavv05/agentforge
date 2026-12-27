@@ -14,6 +14,9 @@ const ERRORS = readDoc('errors');
 const FAQ = readDoc('faq');
 const DEVELOPMENT = readDoc('development');
 const CHANGELOG = readDoc('changelog');
+const TEAMS = readDoc('teams');
+const HOSTING = readDoc('hosting');
+const BENCHMARK = readDoc('benchmark');
 
 interface Page {
   slug: string;
@@ -38,7 +41,7 @@ export const DOC_PAGES: Page[] = [
   {
     slug: 'quickstart',
     title: 'Quickstart',
-    blurb: 'Create your first spec and unlock implementation in five minutes.',
+    blurb: 'Run it with one command, write a spec and hand it to your coding agent.',
     icon: 'fa-rocket',
     group: 'Get started',
     md: QUICKSTART,
@@ -50,6 +53,22 @@ export const DOC_PAGES: Page[] = [
     icon: 'fa-cubes',
     group: 'Guides',
     md: CONCEPTS,
+  },
+  {
+    slug: 'teams',
+    title: 'Teams and roles',
+    blurb: 'Owners, reviewers and viewers, and two-person approval.',
+    icon: 'fa-users',
+    group: 'Guides',
+    md: TEAMS,
+  },
+  {
+    slug: 'hosting',
+    title: 'Hosting and the CI gate',
+    blurb: 'Run it with Docker, and keep your code off the server with the CI gate.',
+    icon: 'fa-server',
+    group: 'Guides',
+    md: HOSTING,
   },
   {
     slug: 'grounding-compliance',
@@ -66,6 +85,14 @@ export const DOC_PAGES: Page[] = [
     icon: 'fa-code-branch',
     group: 'Guides',
     md: DEVELOPMENT,
+  },
+  {
+    slug: 'benchmark',
+    title: 'Benchmark',
+    blurb: '16 ways a coding agent can fake finished work, each tried against the real gate.',
+    icon: 'fa-gauge-high',
+    group: 'Reference',
+    md: BENCHMARK,
   },
   {
     slug: 'api',

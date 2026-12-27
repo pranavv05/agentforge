@@ -8,7 +8,8 @@ Every failure returns a code from one closed list, declared once in
 | Code | HTTP | Meaning | What to do |
 |---|---|---|---|
 | `VALIDATION_FAILED` | 400 | A field is missing or invalid at a trust boundary | Read `message` and fix the input |
-| `UNAUTHENTICATED` | 401 | No signed-in user | Sign in again |
+| `UNAUTHENTICATED` | 401 | No signed-in user, or a CI request without a valid GitHub OIDC token | Sign in again, or give the workflow `id-token: write` |
+| `FORBIDDEN` | 403 | Your role does not allow this (a viewer approving, a reviewer changing the team) | Ask an owner to change your role on the Team page |
 | `BUDGET_EXCEEDED` | 402 | The next model call would cross the run's spend cap | Raise `SDD_RUN_COST_CAP_USD`, or accept the stop |
 | `BUDGET_LIMIT_REACHED` | 402 | A budget inside the agentic loop ran out — tool calls, tokens or wall clock | Narrow the request, or raise the loop's limits |
 | `NOT_FOUND` | 404 | No such spec, artifact or task | Check the id |

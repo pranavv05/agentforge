@@ -151,18 +151,18 @@ export function Numbers() {
       'No approval edge admits an agent. The audit log can prove it.',
     ],
     [
-      '/docs/errors',
-      13,
-      '',
-      'typed error codes',
-      'Every failure is one of a fixed set, each with an HTTP status.',
+      '/docs/benchmark',
+      16,
+      '/16',
+      'ways to fake done, blocked',
+      'A test that checks nothing, a deleted test, a self-approval: each tried, each refused.',
     ],
     [
-      '/docs/concepts#approvals',
-      256,
-      '-bit',
-      'hash on every approval',
-      'You can only approve the exact bytes you reviewed.',
+      '/docs/quickstart#5-connect-your-coding-agent',
+      5,
+      '',
+      'coding agents guarded',
+      'Claude Code, Cursor, Copilot, Codex and Gemini CLI, set up with one command.',
     ],
   ] as const;
   return (
@@ -532,10 +532,12 @@ export function Cta() {
       <div className="wrap">
         <div className="cta" data-scrub="grow">
           <h2>See it on a real spec.</h2>
-          <p>Create an account, or read how it works.</p>
+          <p>
+            Run it yourself with <code>docker compose up</code>, or read how it works.
+          </p>
           <div className="cta-row">
-            <a className="btn acc mag" id="cta-demo" href="/sign-up">
-              <i className="fa-solid fa-play" /> Create an account
+            <a className="btn acc mag" id="cta-demo" href="/docs/quickstart">
+              <i className="fa-solid fa-play" /> Start in five minutes
             </a>
             <a className="btn" href="/docs" style={ghost}>
               Read the docs

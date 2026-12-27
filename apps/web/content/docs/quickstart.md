@@ -1,81 +1,67 @@
 # Quickstart
 
-Create a spec, answer the agent's questions, cross three approval gates, and hand the
-tasks to Claude Code.
+Run AgentForge, write a spec, cross three approval gates, and hand the tasks to your
+coding agent. About five minutes, plus however long your agent takes.
 
-## 1. Sign in
-
-[Sign in](/sign-in) or [create an account](/sign-up). Identity matters here: the audit
-log records the account that crossed each gate, so an approval names a person rather
-than "a reviewer".
-
-## 2. Describe the feature
-
-Open the workspace and type what you want built, in plain prose. Two choices sit under
-the composer:
-
-| Choice | What it does |
-|---|---|
-| **New code** | Greenfield. No repository is read; requirements are drafted straight from your description. |
-| **Existing repo** | Brownfield. Adds a context stage that scans the checkout you name and verifies every claim the agent makes about it. |
-
-For an existing repository, give an absolute path to a local checkout. The path is
-resolved and checked before the spec is created, so a typo is refused immediately rather
-than halfway through a run.
-
-## 3. Answer the clarifying questions
-
-The Requirement Agent asks only what it cannot settle from your description, and at most
-two rounds of them. Answer inline in the thread; drafting resumes from your answers.
-
-## 4. Approve the requirements
-
-Open `requirements.md` from the thread. The content hash is shown above the document —
-that is what your approval binds to. Choose **Approve** or **Request changes** (which
-returns the spec to drafting with your comment attached).
-
-If the document changed between opening it and deciding, the API refuses with
-`HASH_MISMATCH` and records nothing.
-
-## 5. Approve the design
-
-The Design Agent drafts from the approved requirements. For a brownfield spec, the
-grounding panel above `context.md` shows the unverified-claim rate and lists every claim
-that failed verification, with the verifier's reason. Read that before approving.
-
-## 6. Approve the tasks — this is the gate that permits file edits
-
-The Task Agent breaks the approved design into ordered tasks. Approving them moves the
-spec to `READY_FOR_IMPLEMENTATION`, and **that edge is what allows Claude Code to edit
-files**. It is human-only by construction: the transition table admits no agent actor on
-an approval edge.
-
-## 7. Implement
-
-Point Claude Code at the repository with the AgentForge plugin loaded:
+## 1. Start the server
 
 ```bash
-claude --plugin-dir /path/to/agentforge/packages/plugin
+git clone https://github.com/pranavv05/agentforge && cd agentforge
+docker compose up -d
 ```
 
-Pin the session to the spec by writing `.sdd/current-spec` in the repository, or by
-setting `SDD_SPEC_ID`. From there the agent calls `next_task`, `start_task`, writes the
-code, commits it, and calls `complete_task` with evidence, the commit and a test for each
-acceptance criterion. The test gate runs the repository's tests at that commit and refuses
-the completion if they fail.
+Open [localhost:3000](http://localhost:3000). The first account you create is the
+**owner**. Add `ANTHROPIC_API_KEY` (or `OPENROUTER_API_KEY`) to the environment so the
+agents can draft; without a key everything else still works.
 
-The `PreToolUse` hook refuses `Edit`, `Write`, `NotebookEdit` and `MultiEdit` unless the
-spec is released **and** a task is claimed, and it fails closed on any internal error.
-Its scope is stated plainly in [Core concepts](/docs/concepts#the-edit-hook).
+Prefer Node to Docker? `npm install && npm run db:migrate && npm run dev` does the same
+from source.
 
-## Do it from the command line instead
+## 2. Bring your team
+
+Sign-up is invite-only. Put teammates' addresses (or a whole `@yourcompany.com`) in
+`SDD_ALLOWED_EMAILS` and they join as **reviewers**, who can create specs and approve.
+Anyone else needs an owner to let them in. Owners change roles on the [Team](/team) page.
+
+Want two people on every approval? Set `SDD_REQUIRED_APPROVALS=2`. See
+[Teams and roles](/docs/teams).
+
+## 3. Describe the feature
+
+Open the workspace and say what you want built, in plain prose (Hinglish is fine).
+Choose **New code** for a greenfield feature, or **Existing repo** to have every claim
+the agent makes about your code checked against real files. Repositories live under
+`./repos`, which the server sees as `/repos`.
+
+## 4. Approve requirements, design and tasks
+
+Each document stops for a person. Your approval binds to the exact bytes you read: if
+the document changes before you decide, the approval is refused and nothing is recorded.
+Approving the **tasks** is the step that lets a coding agent edit files.
+
+## 5. Connect your coding agent
 
 ```bash
-# the deterministic stages, no API key and no cost
-npm run sdd:scan -- /path/to/repo
-
-# the implementation phase against a released spec
-npm run sdd:smoke:implement -- spec_...
+npm run connect -- /path/to/your/repo --spec spec_... --agent all
 ```
 
-See the [API reference](/docs/api) for driving the pipeline over HTTP.
+That sets up Claude Code, Cursor, GitHub Copilot, Codex and Gemini CLI in one go: the
+MCP server with the approved spec, and an edit guard that refuses file edits until a
+task is claimed. Start your agent in the repository as usual.
+
+## 6. Watch the gate do its job
+
+The agent takes a task, writes code and a test, commits, and calls `complete_task` with
+a test for each acceptance criterion. AgentForge then runs the named tests at that
+commit, runs them again on the code from before the task (they must fail there), checks
+which files changed, and scans for leaked credentials. Any failure keeps the task open
+and tells the agent why.
+
+On a hosted server, link the spec to its GitHub repository and the same checks run in
+your own GitHub Actions instead. See [Hosting and the CI gate](/docs/hosting).
+
+## 7. Keep the spec true
+
+Export the approved spec into the repository (**Spec lock** in the spec header) and add
+the AgentForge check to CI. Every pull request is then checked against the spec, and
+drift watch tells you when a merged change stops matching it.
