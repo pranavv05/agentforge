@@ -88,6 +88,9 @@ jobs:
       - name: End to end, every agent
         run: npm run e2e:agents
 
+      - name: Gate benchmark (every way to fake finished work must be blocked)
+        run: npm run bench
+
       - name: Build
         run: npm run build
 

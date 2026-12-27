@@ -629,6 +629,13 @@ tokens, cache hit rate, unverified-claim rate, cost and wall time. Properties of
 
 ## Measured results
 
+**Gate benchmark** ([docs/benchmark.md](docs/benchmark.md), `npm run bench`, runs in CI):
+AgentForge blocks 16 of 16 ways a coding agent can fake finished work (a test that asserts
+nothing, a deleted test, an unplanned file edit, a committed credential, an edited lock, a
+self-approval, a stale approval and more) and allows all 3 honest controls. Each row is a
+real git repository and a real database, judged by the real gate.
+
+
 All live figures come from `llm_calls` on runs through OpenRouter on Haiku 5.5 unless stated.
 
 | Run                                              | Result                                                                                                                                                         |

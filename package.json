@@ -40,7 +40,8 @@
     "spec:lock": "tsx scripts/spec-lock.ts",
     "spec:check": "tsx scripts/spec-check.ts",
     "spec:drift": "tsx scripts/spec-drift.ts",
-    "ci:gate": "tsx scripts/ci-gate.ts"
+    "ci:gate": "tsx scripts/ci-gate.ts",
+    "bench": "tsx scripts/bench.ts"
   },
   "devDependencies": {
     "@eslint/js": "^9.39.5",
