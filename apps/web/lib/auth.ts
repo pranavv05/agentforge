@@ -136,7 +136,10 @@ function createAuth() {
       defaultCookieAttributes: {
         sameSite: 'lax',
         httpOnly: true,
-        secure: process.env.NODE_ENV === 'production',
+        // Secure whenever the server is reached over HTTPS. Keyed on the URL, not on
+        // NODE_ENV: a production build opened at http://192.168.x.x would otherwise set
+        // cookies the browser drops, and sign-in would fail with no visible reason.
+        secure: baseURL.startsWith('https://'),
       },
     },
 

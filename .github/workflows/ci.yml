@@ -199,3 +199,16 @@ jobs:
         env:
           OUTCOME: ${{ steps.rot.outcome }}
         run: test "$OUTCOME" = failure
+
+  # The one-command install: build the image and drive it the way a new user would.
+  container:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v5
+
+      - name: Build the image
+        run: docker build -t agentforge:local .
+
+      - name: Start it in demo mode and check sign-up, roles, sample data and restarts
+        run: bash scripts/docker-smoke.sh agentforge:local

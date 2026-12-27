@@ -1,0 +1,26 @@
+# Built and local state: the image builds its own and keeps data in /data.
+node_modules
+**/node_modules
+apps/web/.next
+coverage
+data
+*.db
+*.db-*
+*.tsbuildinfo
+.sdd
+.eval-cache
+packages/llm/cassettes
+
+# Secrets never enter the build context.
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+
+# Not needed to run the server.
+.git
+UI
+docs
+**/*.log
+repos
